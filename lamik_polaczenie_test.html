@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Turbo Lamik – połączenie (test)</title>
+<style>
+  :root{--bg:#0f1117;--card:#181b24;--line:#2a2f3d;--txt:#eef0f6;--mut:#9aa0b2;--acc:#e3262f;--ok:#3fbf6a;--warn:#f0a020;--err:#ff5a5f;--blue:#4ea1ff}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.45 system-ui,Segoe UI,Arial,sans-serif}
+  header{display:flex;align-items:center;justify-content:space-between;padding:12px 20px;border-bottom:1px solid var(--line)}
+  header h1{font-size:19px;margin:0}
+  header h1 span{color:var(--acc)}
+  main{max-width:1000px;margin:0 auto;padding:18px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
+  .hint{font-size:18px;padding:14px 16px;border-left:4px solid var(--blue);background:#141a26;border-radius:6px}
+  .btns{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .big{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:16px;border-radius:10px;border:1px solid var(--line);
+       background:#202535;color:var(--txt);cursor:pointer;text-align:left;font:inherit}
+  .big b{font-size:20px}
+  .big .n{display:inline-flex;width:30px;height:30px;border-radius:50%;background:var(--acc);color:#fff;align-items:center;justify-content:center;font-weight:bold;margin-bottom:4px}
+  .big small{color:var(--mut)}
+  .big:hover:not(:disabled){border-color:var(--blue)}
+  .big:disabled{opacity:.4;cursor:not-allowed}
+  button.s{padding:6px 12px;border-radius:6px;border:1px solid var(--line);background:#202535;color:var(--txt);cursor:pointer;font:inherit}
+  button.s:hover{border-color:var(--blue)}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .stat{display:grid;grid-template-columns:200px 1fr;gap:4px 12px}
+  .stat div:nth-child(odd){color:var(--mut)}
+  .ok{color:var(--ok)}.warn{color:var(--warn)}.err{color:var(--err)}.mut{color:var(--mut)}
+  #msg{font-size:18px;font-weight:600;min-height:26px}
+  progress{width:100%;height:16px}
+  #log{background:#0b0d12;border:1px solid var(--line);border-radius:6px;height:300px;overflow:auto;padding:8px;font:12px/1.35 Consolas,monospace;white-space:pre-wrap}
+  .tx{color:#7fb6ff}.rx{color:#8be0a4}.inf{color:#c9cbd6}.wr{color:var(--warn)}.er{color:var(--err)}
+  details summary{cursor:pointer;color:var(--mut)}
+  label{color:var(--mut)}
+  select,input[type=text],input[type=number]{background:#0b0d12;color:var(--txt);border:1px solid var(--line);border-radius:5px;padding:4px 6px;font:inherit}
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:9}
+  .modal .card{max-width:620px;width:92%}
+  .nobrowser{font-size:20px;color:var(--err)}
+  @media (max-width:760px){.btns{grid-template-columns:1fr}.stat{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Turbo Lamik · <span id="tTitle"></span></h1>
+  <div class="row"><label id="tLang"></label><select id="lang"><option value="pl">PL</option><option value="en">EN</option></select></div>
+</header>
+<main>
+  <div class="card hidden" id="noSerial" style="display:none"><div class="nobrowser" id="tNoSerial"></div></div>
+
+  <div class="card"><div class="hint" id="hint"></div></div>
+
+  <div class="card">
+    <div class="btns">
+      <button class="big" id="bConn"><span class="n">1</span><b id="tConn"></b><small id="tConnS"></small></button>
+      <button class="big" id="bRead" disabled><span class="n">2</span><b id="tRead"></b><small id="tReadS"></small></button>
+      <button class="big" id="bWrite" disabled><span class="n">3</span><b id="tWrite"></b><small id="tWriteS"></small></button>
+    </div>
+    <div style="margin-top:14px" id="msg"></div>
+    <progress id="prog" value="0" max="100" style="display:none"></progress>
+  </div>
+
+  <div class="card">
+    <div class="stat">
+      <div id="tStConn"></div><div id="sConn">-</div>
+      <div id="tStPort"></div><div id="sPort">-</div>
+      <div id="tStVer"></div><div id="sVer">-</div>
+      <div id="tStFw"></div><div id="sFw">-</div>
+      <div id="tStFile"></div><div id="sFile">-</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:8px">
+      <b id="tLog"></b>
+      <div class="row"><button class="s" id="bLogDl"></button><button class="s" id="bLogClr"></button><button class="s" id="bDisc"></button></div>
+    </div>
+    <div id="log"></div>
+  </div>
+
+  <div class="card">
+    <details>
+      <summary id="tAdv"></summary>
+      <div class="row" style="margin-top:10px">
+        <label id="tBaud"></label><select id="baud"><option>921600</option><option>115200</option></select>
+        <label id="tAddr"></label><input type="text" id="addr" value="0x0000" size="8">
+        <label id="tSize"></label><input type="text" id="size" value="0x4000" size="8">
+      </div>
+      <div class="row" style="margin-top:8px">
+        <label id="tRm"></label><select id="rmode"><option value="auto">Auto (ZR → R)</option><option value="ZR">ZR (bulk 4 KB)</option><option value="R">R (256 B)</option></select>
+        <label id="tWm"></label><select id="wmode"><option value="ZW">ZW (bulk)</option><option value="W">W (256 B)</option></select>
+        <label><input type="checkbox" id="onlyChanged" checked> <span id="tOnly"></span></label>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <label><input type="checkbox" id="demo"> <span id="tDemo"></span></label>
+        <button class="s" id="bLive"></button>
+        <label><input type="checkbox" id="fullHex"> <span id="tFullHex"></span></label>
+      </div>
+      <p class="mut" id="tAdvNote" style="font-size:13px"></p>
+    </details>
+  </div>
+  <p class="mut" style="font-size:12px" id="tFoot"></p>
+</main>
+
+<script>
+"use strict";
+// ---------------------------------------------------------------------------------------------
+// Turbo Lamik - connection test page (Web Serial, Chrome / Edge on a computer).
+// Protocol assumption: Turbo Lamik behaves towards TunerPro as a Moates Ostrich 2.0 compatible
+// emulator (FTDI USB-serial, 921600 baud). Command set from "Moates Hardware Protocols v19":
+//   'V''V'                         -> x, y, id           (version, no checksum)
+//   'Z''R' n MMSB MSB CS           -> n*256 bytes + CS   (bulk read)
+//   'R' n MSB LSB CS               -> n bytes + CS       (read, n=0 means 256)
+//   'Z''W' n MMSB MSB data CS      -> 'O'                (bulk write)
+//   'W' n MSB LSB data CS          -> 'O'                (write, n=0 means 256)
+// CS = sum of all sent bytes (command letters included) & 0xFF; response CS = sum of data & 0xFF.
+// This is NOT confirmed for Turbo Lamik - the page logs every byte so the protocol can be checked.
+// ---------------------------------------------------------------------------------------------
+const PAGE_VERSION = "lamik-web-test 0.1 (2026-11-29)";
+
+const L = {
+  title:["połączenie ze sterownikiem (test)","controller connection (test)"], lang:["Język","Language"],
+  noserial:["Ta przeglądarka nie obsługuje portów COM. Otwórz tę stronę w Google Chrome albo Microsoft Edge na komputerze.",
+            "This browser cannot use COM ports. Open this page in Google Chrome or Microsoft Edge on a computer."],
+  conn:["Połącz","Connect"], connS:["kabel USB, zapłon ON","USB cable, ignition ON"],
+  read:["Odczytaj","Read"], readS:["ze sterownika na dysk","from the controller to disk"],
+  write:["Zapisz","Write"], writeS:["plik z dysku do sterownika","file from disk to the controller"],
+  h0:["Podłącz kabel USB do sterownika Turbo Lamik, włącz zapłon i kliknij <b>1 Połącz</b>.","Connect the USB cable to the Turbo Lamik controller, switch the ignition ON and click <b>1 Connect</b>."],
+  h1:["Połączono. Kliknij <b>2 Odczytaj</b> – plik ze sterownika zapisze się na dysku.","Connected. Click <b>2 Read</b> - the file from the controller is saved to disk."],
+  h2:["Odczyt gotowy. Wyślij pobrany plik <b>.bin</b> i plik <b>protokołu (.txt)</b>.","Read finished. Send the downloaded <b>.bin</b> file and the <b>log (.txt)</b> file."],
+  stConn:["Połączenie","Connection"], stPort:["Port","Port"], stVer:["Odpowiedź na wersję (VV)","Version reply (VV)"],
+  stFw:["Soft w sterowniku","Software in the controller"], stFile:["Ostatni plik","Last file"],
+  log:["Protokół komunikacji","Communication log"], logDl:["Pobierz protokół (.txt)","Download log (.txt)"], logClr:["Wyczyść","Clear"],
+  disc:["Rozłącz","Disconnect"], adv:["Ustawienia zaawansowane (tylko do testów)","Advanced settings (tests only)"],
+  baud:["Prędkość","Baud"], addr:["Adres startowy","Start address"], size:["Rozmiar","Size"],
+  rm:["Odczyt","Read"], wm:["Zapis","Write"], only:["zapisuj tylko zmienione bloki 256 B","write only changed 256-byte blocks"],
+  demo:["Tryb demo (bez sterownika – wirtualny sterownik w przeglądarce)","Demo mode (no controller - virtual controller in the browser)"],
+  live:["Test danych na żywo (LOG1 / LOG2)","Live data test (LOG1 / LOG2)"], fullHex:["pełne dane w protokole","full data in the log"],
+  advNote:["Zmieniaj te ustawienia tylko na prośbę osoby, która przysłała tę stronę.",
+           "Change these settings only when asked by the person who sent you this page."],
+  foot:["Strona działa w całości w Twojej przeglądarce – nic nie jest wysyłane do internetu.","The page runs entirely in your browser - nothing is sent to the internet."],
+  connecting:["Łączę…","Connecting…"], connected:["Połączono","Connected"], notconn:["Nie połączono","Not connected"],
+  noport:["Nie wybrano portu.","No port selected."],
+  noresp:["Sterownik nie odpowiada. Sprawdź kabel USB i zapłon, zamknij TunerPro (port może mieć otwarty tylko jeden program) i spróbuj jeszcze raz.",
+          "The controller does not answer. Check the USB cable and ignition, close TunerPro (only one program can open the port) and try again."],
+  busy:["Port jest zajęty – zamknij TunerPro lub inny program, który go używa.","The port is busy - close TunerPro or another program using it."],
+  reading:["Odczytuję…","Reading…"], readok:["Odczyt gotowy – plik zapisany na dysku.","Read finished - file saved to disk."],
+  readfail:["Odczyt nieudany.","Read failed."],
+  pick:["Wybierz plik .bin do zapisania w sterowniku","Choose the .bin file to write to the controller"],
+  badsize:["Plik ma zły rozmiar: {a} bajtów, oczekiwane {b}.","Wrong file size: {a} bytes, expected {b}."],
+  fwmis:["Wersja softu się nie zgadza: w pliku {a}, w sterowniku {b}. Zapis zablokowany.","Software version mismatch: file {a}, controller {b}. Writing is blocked."],
+  same:["Plik jest identyczny z zawartością sterownika – nie ma czego zapisywać.","The file is identical to the controller contents - nothing to write."],
+  confT:["Zapisać plik do sterownika?","Write the file to the controller?"],
+  confB:["Plik: <b>{f}</b><br>Soft w pliku: <b>{a}</b>, w sterowniku: <b>{b}</b><br>Zmienione bloki: <b>{n}</b> z {t}<br><br>Przed zapisem pobiorę kopię tego, co jest teraz w sterowniku. Nie wyłączaj zapłonu i nie odłączaj kabla w trakcie zapisu.{as}",
+         "File: <b>{f}</b><br>Software in the file: <b>{a}</b>, in the controller: <b>{b}</b><br>Changed blocks: <b>{n}</b> of {t}<br><br>Before writing I download a copy of the current controller contents. Do not switch off the ignition or unplug the cable while writing.{as}"],
+  asOff:["<br><br><span class='warn'>Uwaga: w pliku wyłączona flaga „Auto SAVE ALL” (Save Parameters). Możliwe, że zmiany nie zostaną zapisane na stałe.</span>",
+         "<br><br><span class='warn'>Note: the \"Auto SAVE ALL\" flag (Save Parameters) is off in the file. The changes may not be stored permanently.</span>"],
+  yes:["Zapisz","Write"], cancel:["Anuluj","Cancel"],
+  backup:["Kopia sterownika przed zapisem…","Backing up the controller before writing…"],
+  writing:["Zapisuję…","Writing…"], verifying:["Sprawdzam zapis…","Verifying…"],
+  writeok:["Gotowe – plik zapisany w sterowniku i sprawdzony.","Done - the file is written to the controller and verified."],
+  verifyfail:["Sprawdzenie po zapisie wykazało różnice w {n} bajtach. Kopia sprzed zapisu jest na dysku. Wyślij protokół.",
+              "Verification after writing found {n} different bytes. The copy from before writing is on disk. Send the log."],
+  writefail:["Zapis przerwany z błędem. Kopia sprzed zapisu jest na dysku. Wyślij protokół.","Writing stopped with an error. The copy from before writing is on disk. Send the log."],
+  livegot:["Dane na żywo: otrzymano {n} bajtów (szczegóły w protokole).","Live data: received {n} bytes (details in the log)."],
+  demoOn:["TRYB DEMO – wirtualny sterownik","DEMO MODE - virtual controller"],
+};
+let lang = (navigator.language || "pl").toLowerCase().startsWith("pl") ? "pl" : "en";
+const T = (k, o) => { let s = (L[k] || [k, k])[lang === "pl" ? 0 : 1]; for (const [a, b] of Object.entries(o || {})) s = s.split("{" + a + "}").join(b); return s; };
+const $ = id => document.getElementById(id);
+
+function applyLang(){
+  document.documentElement.lang = lang; $("lang").value = lang;
+  const map = {tTitle:"title", tLang:"lang", tNoSerial:"noserial", tConn:"conn", tConnS:"connS", tRead:"read", tReadS:"readS",
+    tWrite:"write", tWriteS:"writeS", tStConn:"stConn", tStPort:"stPort", tStVer:"stVer", tStFw:"stFw", tStFile:"stFile",
+    tLog:"log", bLogDl:"logDl", bLogClr:"logClr", bDisc:"disc", tAdv:"adv", tBaud:"baud", tAddr:"addr", tSize:"size",
+    tRm:"rm", tWm:"wm", tOnly:"only", tDemo:"demo", bLive:"live", tFullHex:"fullHex", tAdvNote:"advNote", tFoot:"foot"};
+  for (const [id, k] of Object.entries(map)) $(id).textContent = T(k);
+  document.title = "Turbo Lamik – " + T("title");
+  setHint(); updateStatus();
+}
+
+// ---------------------------------------------------------------- log
+const logLines = [];
+function hex(b, max){ const a = Array.from(b.slice(0, max)).map(x => x.toString(16).padStart(2, "0").toUpperCase()).join(" ");
+  return b.length > max ? a + " …" : a; }
+function ascii(b, max){ return Array.from(b.slice(0, max)).map(x => x >= 32 && x < 127 ? String.fromCharCode(x) : ".").join(""); }
+const sum8 = b => { let s = 0; for (const x of b) s = (s + x) & 0xFF; return s; };
+function log(kind, text, bytes){
+  const t = new Date(), ts = t.toTimeString().slice(0, 8) + "." + String(t.getMilliseconds()).padStart(3, "0");
+  let line = `${ts} ${kind.padEnd(4)} ${text || ""}`;
+  if (bytes){ const max = $("fullHex").checked ? 1e9 : 48;
+    line += `${text ? " " : ""}[${bytes.length} B] ${hex(bytes, max)}` + (bytes.length <= 16 ? `  "${ascii(bytes, 16)}"` : `  sum8=0x${sum8(bytes).toString(16).toUpperCase().padStart(2, "0")}`); }
+  logLines.push(line);
+  const d = document.createElement("div");
+  d.className = {TX:"tx", RX:"rx", INFO:"inf", WARN:"wr", ERR:"er"}[kind] || "inf"; d.textContent = line;
+  $("log").appendChild(d); $("log").scrollTop = $("log").scrollHeight;
+}
+function logHeader(){
+  log("INFO", PAGE_VERSION);
+  log("INFO", "Browser: " + navigator.userAgent);
+  log("INFO", "Date: " + new Date().toString());
+}
+
+// ---------------------------------------------------------------- transports
+class SerialTransport {
+  constructor(port){ this.port = port; this.buf = []; this.waiters = []; this.reading = false; }
+  async open(baud){
+    await this.port.open({baudRate: baud, dataBits: 8, stopBits: 1, parity: "none", flowControl: "none", bufferSize: 65536});
+    this.writer = this.port.writable.getWriter(); this.reading = true; this.loop();
+  }
+  async loop(){
+    while (this.reading && this.port.readable){
+      this.reader = this.port.readable.getReader();
+      try {
+        while (true){ const {value, done} = await this.reader.read(); if (done) break;
+          if (value){ for (const x of value) this.buf.push(x); this.wake(); } }
+      } catch (e){ log("WARN", "read loop: " + e.message); }
+      finally { try { this.reader.releaseLock(); } catch (e) {} }
+    }
+  }
+  wake(){ const w = this.waiters; this.waiters = []; w.forEach(f => f()); }
+  flush(){ this.buf = []; }
+  async write(bytes){ log("TX", "", bytes); await this.writer.write(bytes); }
+  async read(n, timeout){
+    const end = performance.now() + timeout;
+    while (this.buf.length < n){
+      const left = end - performance.now(); if (left <= 0) break;
+      await new Promise(r => { const t = setTimeout(r, Math.min(left, 50)); this.waiters.push(() => { clearTimeout(t); r(); }); });
+    }
+    const out = new Uint8Array(this.buf.splice(0, Math.min(n, this.buf.length)));
+    if (out.length) log("RX", out.length < n ? `(expected ${n})` : "", out);
+    else log("RX", `nothing (expected ${n}, timeout ${timeout} ms)`);
+    return out;
+  }
+  info(){ const i = this.port.getInfo ? this.port.getInfo() : {};
+    const v = i.usbVendorId, p = i.usbProductId;
+    return v ? `USB VID 0x${v.toString(16).padStart(4, "0")} PID 0x${(p || 0).toString(16).padStart(4, "0")}` + (v === 0x0403 ? " (FTDI)" : "") : "?"; }
+  async close(){
+    this.reading = false;
+    try { await this.reader?.cancel(); } catch (e) {}
+    try { this.writer?.releaseLock(); } catch (e) {}
+    try { await this.port.close(); } catch (e) {}
+  }
+}
+
+// virtual controller: answers like an Ostrich 2.0 compatible device, 16 KB memory
+class DemoTransport {
+  constructor(){ this.mem = new Uint8Array(0x4000); this.mem[0] = 0x19; this.mem[2] = 1078 & 0xFF; this.mem[3] = 1078 >> 8;
+    for (let i = 16; i < this.mem.length; i++) this.mem[i] = (i * 7) & 0xFF; this.buf = []; this.rx = []; }
+  async open(){ }
+  flush(){ this.buf = []; }
+  info(){ return "DEMO"; }
+  async close(){ }
+  async write(bytes){ log("TX", "", bytes); for (const x of bytes) this.rx.push(x); this.parse(); }
+  parse(){
+    const r = this.rx, cs = (a, n) => sum8(a.slice(0, n));
+    const out = b => { for (const x of b) this.buf.push(x); };
+    while (r.length){
+      if (r[0] === 0x56 && r[1] === 0x56){ r.splice(0, 2); out([10, 78, 0x4F]); continue; }
+      if (r[0] === 0x5A && r[1] === 0x52){ if (r.length < 6) return; const n = r[2], a = ((r[3] & 7) << 16) | (r[4] << 8);
+        r.splice(0, 6); const d = this.mem.slice(a, a + n * 256); out(d); out([sum8(d)]); continue; }
+      if (r[0] === 0x5A && r[1] === 0x57){ if (r.length < 5) return; const n = r[2], len = 5 + n * 256 + 1; if (r.length < len) return;
+        const a = ((r[3] & 7) << 16) | (r[4] << 8), ok = cs(r, len - 1) === r[len - 1];
+        if (ok) this.mem.set(r.slice(5, 5 + n * 256), a); r.splice(0, len); out([ok ? 0x4F : 0x45]); continue; }
+      if (r[0] === 0x52){ if (r.length < 5) return; const n = r[1] || 256, a = (r[2] << 8) | r[3]; r.splice(0, 5);
+        const d = this.mem.slice(a, a + n); out(d); out([sum8(d)]); continue; }
+      if (r[0] === 0x57){ if (r.length < 4) return; const n = r[1] || 256, len = 4 + n + 1; if (r.length < len) return;
+        const a = (r[2] << 8) | r[3]; this.mem.set(r.slice(4, 4 + n), a); r.splice(0, len); out([0x4F]); continue; }
+      if (r[0] === 0x4C && r.length >= 4){ r.splice(0, 4); const p = new Uint8Array(200); p[8] = 0x03; p[9] = 0x20; out(p); continue; }
+      r.shift();
+    }
+  }
+  async read(n, timeout){
+    await new Promise(r => setTimeout(r, 5));
+    const out = new Uint8Array(this.buf.splice(0, Math.min(n, this.buf.length)));
+    if (out.length) log("RX", out.length < n ? `(expected ${n})` : "", out); else log("RX", `nothing (expected ${n}, timeout ${timeout} ms)`);
+    return out;
+  }
+}
+
+// ---------------------------------------------------------------- protocol
+let tr = null, connected = false, verInfo = null, tcuFw = null, lastFile = null, busy = false;
+const num = s => { s = String(s).trim(); return s.toLowerCase().startsWith("0x") ? parseInt(s, 16) : parseInt(s, 10); };
+const cfg = () => ({addr: num($("addr").value) || 0, size: num($("size").value) || 0x4000, rmode: $("rmode").value, wmode: $("wmode").value});
+const fwOf = b => b && b.length > 3 ? ((b[2] | (b[3] << 8)) / 100).toFixed(2) : "?";
+const withCs = a => { const b = new Uint8Array(a.length + 1); b.set(a); b[a.length] = sum8(a); return b; };
+
+async function cmdVersion(){
+  tr.flush(); await tr.write(new Uint8Array([0x56, 0x56]));
+  const r = await tr.read(3, 1000);
+  return r.length === 3 ? r : null;
+}
+async function readZR(addr, blocks){
+  tr.flush(); await tr.write(withCs([0x5A, 0x52, blocks, (addr >> 16) & 7, (addr >> 8) & 0xFF]));
+  const d = await tr.read(blocks * 256 + 1, 2500);
+  if (d.length !== blocks * 256 + 1) throw new Error(`ZR @0x${addr.toString(16)}: got ${d.length} of ${blocks * 256 + 1} bytes`);
+  const data = d.slice(0, -1);
+  if (sum8(data) !== d[d.length - 1]) throw new Error(`ZR @0x${addr.toString(16)}: checksum ${d[d.length - 1].toString(16)} != ${sum8(data).toString(16)}`);
+  return data;
+}
+async function readR(addr){
+  tr.flush(); await tr.write(withCs([0x52, 0, (addr >> 8) & 0xFF, addr & 0xFF]));
+  const d = await tr.read(257, 1500);
+  if (d.length !== 257) throw new Error(`R @0x${addr.toString(16)}: got ${d.length} of 257 bytes`);
+  const data = d.slice(0, -1);
+  if (sum8(data) !== d[256]) throw new Error(`R @0x${addr.toString(16)}: checksum mismatch`);
+  return data;
+}
+let readMode = null;     // method that worked in this session
+async function readMemory(addr, size, onProg){
+  const out = new Uint8Array(size), c = cfg();
+  let mode = c.rmode === "auto" ? (readMode || "ZR") : c.rmode;
+  for (let off = 0; off < size;){
+    const a = addr + off, left = size - off;
+    let tries = 0;
+    while (true){
+      try {
+        if (mode === "ZR"){ const blocks = Math.min(16, Math.ceil(left / 256)); const d = await readZR(a, blocks); out.set(d.slice(0, left), off); off += d.length; }
+        else { const d = await readR(a); out.set(d.slice(0, Math.min(256, left)), off); off += 256; }
+        if (c.rmode === "auto" && !readMode){ readMode = mode; log("INFO", "read method: " + mode); }
+        break;
+      } catch (e){
+        log("WARN", e.message);
+        if (c.rmode === "auto" && !readMode && mode === "ZR"){ log("INFO", "ZR failed - trying R"); mode = "R"; await sleep(200); continue; }
+        if (++tries >= 3) throw e;
+        await sleep(200);
+      }
+    }
+    onProg && onProg(Math.min(off, size) / size);
+  }
+  return out;
+}
+async function writeBlocks(addr, data, pages, onProg){
+  const c = cfg();
+  // group consecutive pages (max 16 = 4 KB per ZW command)
+  const runs = []; for (const p of pages){ const r = runs[runs.length - 1]; if (r && r[0] + r[1] === p && r[1] < 16) r[1]++; else runs.push([p, 1]); }
+  let done = 0;
+  for (const [p, n] of runs){
+    const a = addr + p * 256, chunk = data.slice(p * 256, (p + n) * 256);
+    if (c.wmode === "ZW"){
+      const msg = new Uint8Array(5 + chunk.length); msg.set([0x5A, 0x57, n, (a >> 16) & 7, (a >> 8) & 0xFF]); msg.set(chunk, 5);
+      tr.flush(); await tr.write(withCs(msg)); const r = await tr.read(1, 3000);
+      if (r.length !== 1 || r[0] !== 0x4F) throw new Error(`ZW @0x${a.toString(16)}: no 'O' reply`);
+    } else {
+      for (let i = 0; i < n; i++){
+        const aa = a + i * 256, msg = new Uint8Array(4 + 256); msg.set([0x57, 0, (aa >> 8) & 0xFF, aa & 0xFF]); msg.set(chunk.slice(i * 256, i * 256 + 256), 4);
+        tr.flush(); await tr.write(withCs(msg)); const r = await tr.read(1, 3000);
+        if (r.length !== 1 || r[0] !== 0x4F) throw new Error(`W @0x${aa.toString(16)}: no 'O' reply`);
+      }
+    }
+    done += n; onProg && onProg(done / pages.length);
+  }
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// ---------------------------------------------------------------- UI helpers
+function setHint(k){ if (k) setHint.k = k; $("hint").innerHTML = T(setHint.k || "h0"); }
+function setMsg(text, cls){ $("msg").className = cls || ""; $("msg").textContent = text || ""; }
+function prog(v){ $("prog").style.display = v == null ? "none" : "block"; if (v != null) $("prog").value = Math.round(v * 100); }
+function updateStatus(){
+  $("sConn").innerHTML = connected ? `<span class="ok">${T("connected")}</span>` + ($("demo").checked ? ` <span class="warn">· ${T("demoOn")}</span>` : "") : `<span class="mut">${T("notconn")}</span>`;
+  $("sPort").textContent = tr && connected ? tr.info() + " · " + $("baud").value + " baud" : "-";
+  $("sVer").textContent = verInfo ? `${verInfo[0]} / ${verInfo[1]} / '${String.fromCharCode(verInfo[2])}'  →  ${verInfo[0]}.${String(verInfo[1]).padStart(2, "0")}` : "-";
+  $("sFw").textContent = tcuFw || "-";
+  $("sFile").textContent = lastFile || "-";
+  $("bRead").disabled = $("bWrite").disabled = !connected || busy;
+  $("bConn").disabled = busy;
+  $("bConn").querySelector("b").textContent = connected ? T("conn") + " ✓" : T("conn");
+}
+function stamp(){ const d = new Date(), p = x => String(x).padStart(2, "0");
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; }
+function download(name, data, type){
+  const url = URL.createObjectURL(new Blob([data], {type: type || "application/octet-stream"}));
+  const a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+const logText = () => logLines.join("\r\n") + "\r\n";
+function dialog(title, html, okLabel){
+  return new Promise(res => {
+    const m = document.createElement("div"); m.className = "modal";
+    m.innerHTML = `<div class="card"><h3 style="margin-top:0">${title}</h3><div>${html}</div><div class="row" style="justify-content:flex-end;margin-top:16px">
+      <button class="s" data-v="0">${T("cancel")}</button>${okLabel ? `<button class="s" data-v="1" style="background:var(--acc);border-color:var(--acc)">${okLabel}</button>` : ""}</div></div>`;
+    m.querySelectorAll("button").forEach(b => b.onclick = () => { m.remove(); res(b.dataset.v === "1"); });
+    document.body.appendChild(m);
+  });
+}
+async function guarded(fn){ if (busy) return; busy = true; updateStatus(); try { await fn(); } finally { busy = false; prog(null); updateStatus(); } }
+
+// ---------------------------------------------------------------- actions
+async function connect(){
+  if (connected) await disconnect();
+  setMsg(T("connecting")); logHeader();
+  const demo = $("demo").checked;
+  if (!demo && !("serial" in navigator)){ setMsg(T("noserial"), "err"); return; }
+  if (demo) tr = new DemoTransport();
+  else {
+    let port;
+    try { port = await navigator.serial.requestPort(); } catch (e){ setMsg(T("noport"), "err"); log("ERR", "requestPort: " + e.message); return; }
+    tr = new SerialTransport(port);
+  }
+  const bauds = [+$("baud").value, ...[921600, 115200].filter(b => b !== +$("baud").value)];
+  for (const baud of bauds){
+    try {
+      if (!demo && tr.port.readable) await tr.close();
+      log("INFO", `open port ${tr.info()} @ ${baud} 8-N-1`);
+      await tr.open(baud);
+    } catch (e){ log("ERR", "open: " + e.message); setMsg(T("busy"), "err"); tr = null; return; }
+    await sleep(100); tr.flush();
+    const v = await cmdVersion();
+    if (v){ verInfo = v; connected = true; $("baud").value = String(baud);
+      log("INFO", `version reply: x=${v[0]} y=${v[1]} id='${String.fromCharCode(v[2])}' (Ostrich style: 10/xx/'O')`);
+      break; }
+    log("WARN", `no reply to VV at ${baud} baud`);
+    if (demo) break;
+    await tr.close();
+  }
+  if (!connected){ setMsg(T("noresp"), "err"); tr = null; updateStatus();
+    download(`lamik_blad_polaczenia_${stamp()}_protokol.txt`, logText(), "text/plain"); return; }
+  readMode = null;
+  setMsg(T("connected"), "ok"); setHint("h1"); updateStatus();
+}
+async function disconnect(){
+  if (tr){ log("INFO", "disconnect"); await tr.close(); }
+  tr = null; connected = false; verInfo = null; updateStatus();
+}
+async function doRead(){
+  const c = cfg(); setMsg(T("reading")); prog(0);
+  log("INFO", `READ 0x${c.addr.toString(16)} size 0x${c.size.toString(16)} mode ${c.rmode}`);
+  try {
+    const t0 = performance.now();
+    const data = await readMemory(c.addr, c.size, prog);
+    tcuFw = fwOf(data);
+    log("INFO", `read OK ${data.length} B in ${Math.round(performance.now() - t0)} ms, sum8=0x${sum8(data).toString(16)}, software ${tcuFw}, byte0=0x${data[0].toString(16)}`);
+    const base = `lamik_odczyt_${stamp()}_v${tcuFw}`;
+    lastFile = base + ".bin";
+    download(lastFile, data);
+    download(base + "_protokol.txt", logText(), "text/plain");
+    setMsg(T("readok"), "ok"); setHint("h2");
+  } catch (e){ log("ERR", e.message); setMsg(T("readfail") + " " + e.message, "err"); download(`lamik_blad_odczytu_${stamp()}_protokol.txt`, logText(), "text/plain"); }
+}
+function pickFile(){
+  return new Promise(res => {
+    const i = document.createElement("input"); i.type = "file"; i.accept = ".bin,.BIN,application/octet-stream";
+    i.onchange = () => res(i.files[0] || null); i.click();
+  });
+}
+async function doWrite(){
+  const c = cfg();
+  setMsg(T("pick"));
+  const f = await pickFile(); if (!f){ setMsg(""); return; }
+  const file = new Uint8Array(await f.arrayBuffer());
+  log("INFO", `WRITE file "${f.name}" ${file.length} B, software ${fwOf(file)}, byte0=0x${file[0].toString(16)}`);
+  if (file.length !== c.size){ const m = T("badsize", {a: file.length, b: c.size}); setMsg(m, "err"); log("ERR", m); return; }
+  // backup = full read of the controller (also gives the controller software version)
+  setMsg(T("backup")); prog(0);
+  let backup;
+  try { backup = await readMemory(c.addr, c.size, prog); }
+  catch (e){ log("ERR", e.message); setMsg(T("readfail") + " " + e.message, "err"); return; }
+  tcuFw = fwOf(backup); updateStatus();
+  const backName = `lamik_kopia_przed_zapisem_${stamp()}_v${tcuFw}.bin`;
+  download(backName, backup);
+  log("INFO", `backup saved as ${backName}, controller software ${tcuFw}`);
+  if (fwOf(file) !== tcuFw){ const m = T("fwmis", {a: fwOf(file), b: tcuFw}); setMsg(m, "err"); log("ERR", m); return; }
+  const pages = [];
+  for (let p = 0; p < c.size / 256; p++){
+    let diff = false; for (let i = p * 256; i < p * 256 + 256; i++) if (file[i] !== backup[i]){ diff = true; break; }
+    if (diff || !$("onlyChanged").checked) pages.push(p);
+  }
+  log("INFO", `changed 256-byte blocks: ${pages.length ? pages.map(p => "0x" + (p * 256).toString(16)).join(", ") : "none"}`);
+  if (!pages.length){ setMsg(T("same"), "ok"); return; }
+  prog(null);
+  const ok = await dialog(T("confT"), T("confB", {f: f.name, a: fwOf(file), b: tcuFw, n: pages.length, t: c.size / 256,
+    as: (file[0] & 1) ? "" : T("asOff")}), T("yes"));
+  if (!ok){ log("INFO", "write cancelled by the user"); setMsg(""); return; }
+  setMsg(T("writing")); prog(0);
+  try {
+    const t0 = performance.now();
+    await writeBlocks(c.addr, file, pages, prog);
+    log("INFO", `write OK in ${Math.round(performance.now() - t0)} ms`);
+    setMsg(T("verifying")); prog(0);
+    const back = await readMemory(c.addr, c.size, prog);
+    let nd = 0; for (let i = 0; i < c.size; i++) if (back[i] !== file[i]) nd++;
+    if (nd){ log("ERR", `verify: ${nd} bytes differ`); setMsg(T("verifyfail", {n: nd}), "err"); }
+    else { log("INFO", "verify OK"); setMsg(T("writeok"), "ok"); lastFile = f.name; }
+  } catch (e){ log("ERR", e.message); setMsg(T("writefail") + " " + e.message, "err"); }
+  download(`lamik_zapis_${stamp()}_protokol.txt`, logText(), "text/plain");
+}
+async function liveTest(){
+  for (const cmd of ["LOG1", "LOG2"]){
+    tr.flush(); await tr.write(new TextEncoder().encode(cmd));
+    const d = await tr.read(200, 600);
+    log("INFO", `${cmd}: ${d.length} B` + (d.length >= 10 ? ` (bytes 8-9 as 16-bit BE = ${(d[8] << 8) | d[9]}, LE = ${d[8] | (d[9] << 8)})` : ""));
+    setMsg(T("livegot", {n: d.length}));
+  }
+}
+
+// ---------------------------------------------------------------- wiring
+$("lang").onchange = () => { lang = $("lang").value; applyLang(); };
+$("bConn").onclick = () => guarded(connect);
+$("bRead").onclick = () => guarded(doRead);
+$("bWrite").onclick = () => guarded(doWrite);
+$("bDisc").onclick = () => guarded(disconnect);
+$("bLive").onclick = () => { if (!connected) return setMsg(T("notconn"), "err"); guarded(liveTest); };
+$("bLogDl").onclick = () => download(`lamik_protokol_${stamp()}.txt`, logText(), "text/plain");
+$("bLogClr").onclick = () => { logLines.length = 0; $("log").innerHTML = ""; };
+$("demo").onchange = () => { if (connected) guarded(disconnect); updateStatus(); };
+if (!("serial" in navigator)) $("noSerial").style.display = "block";
+if (navigator.serial) navigator.serial.addEventListener("disconnect", () => { if (connected && !$("demo").checked){ log("WARN", "USB device disconnected"); tr = null; connected = false; updateStatus(); setMsg(T("noresp"), "err"); } });
+applyLang();
+</script>
+</body>
+</html>
