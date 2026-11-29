@@ -93,6 +93,7 @@
         <label><input type="checkbox" id="onlyChanged" checked> <span id="tOnly"></span></label>
       </div>
       <div class="row" style="margin-top:8px">
+        <label><input type="checkbox" id="allPorts"> <span id="tAllPorts"></span></label>
         <label><input type="checkbox" id="demo"> <span id="tDemo"></span></label>
         <button class="s" id="bLive"></button>
         <label><input type="checkbox" id="fullHex"> <span id="tFullHex"></span></label>
@@ -117,7 +118,7 @@
 // CS = sum of all sent bytes (command letters included) & 0xFF; response CS = sum of data & 0xFF.
 // This is NOT confirmed for Turbo Lamik - the page logs every byte so the protocol can be checked.
 // ---------------------------------------------------------------------------------------------
-const PAGE_VERSION = "lamik-web-test 0.1 (2026-11-29)";
+const PAGE_VERSION = "lamik-web-test 0.2 (2026-11-29)";
 
 const L = {
   title:["połączenie ze sterownikiem (test)","controller connection (test)"], lang:["Język","Language"],
@@ -140,7 +141,9 @@ const L = {
   advNote:["Zmieniaj te ustawienia tylko na prośbę osoby, która przysłała tę stronę.",
            "Change these settings only when asked by the person who sent you this page."],
   foot:["Strona działa w całości w Twojej przeglądarce – nic nie jest wysyłane do internetu.","The page runs entirely in your browser - nothing is sent to the internet."],
-  connecting:["Łączę…","Connecting…"], connected:["Połączono","Connected"], notconn:["Nie połączono","Not connected"],
+  connecting:["Łączę…","Connecting…"], detecting:["Szukam sterownika…","Looking for the controller…"],
+  tryall:["Jeśli sterownika nie ma na liście, zaznacz w ustawieniach zaawansowanych „pokaż wszystkie porty”.","If the controller is not on the list, tick \"show all ports\" in the advanced settings."],
+  allPorts:["pokaż wszystkie porty (nie tylko FTDI)","show all ports (not only FTDI)"], connected:["Połączono","Connected"], notconn:["Nie połączono","Not connected"],
   noport:["Nie wybrano portu.","No port selected."],
   noresp:["Sterownik nie odpowiada. Sprawdź kabel USB i zapłon, zamknij TunerPro (port może mieć otwarty tylko jeden program) i spróbuj jeszcze raz.",
           "The controller does not answer. Check the USB cable and ignition, close TunerPro (only one program can open the port) and try again."],
@@ -175,7 +178,7 @@ function applyLang(){
   const map = {tTitle:"title", tLang:"lang", tNoSerial:"noserial", tConn:"conn", tConnS:"connS", tRead:"read", tReadS:"readS",
     tWrite:"write", tWriteS:"writeS", tStConn:"stConn", tStPort:"stPort", tStVer:"stVer", tStFw:"stFw", tStFile:"stFile",
     tLog:"log", bLogDl:"logDl", bLogClr:"logClr", bDisc:"disc", tAdv:"adv", tBaud:"baud", tAddr:"addr", tSize:"size",
-    tRm:"rm", tWm:"wm", tOnly:"only", tDemo:"demo", bLive:"live", tFullHex:"fullHex", tAdvNote:"advNote", tFoot:"foot"};
+    tRm:"rm", tWm:"wm", tOnly:"only", tAllPorts:"allPorts", tDemo:"demo", bLive:"live", tFullHex:"fullHex", tAdvNote:"advNote", tFoot:"foot"};
   for (const [id, k] of Object.entries(map)) $(id).textContent = T(k);
   document.title = "Turbo Lamik – " + T("title");
   setHint(); updateStatus();
@@ -389,37 +392,57 @@ function dialog(title, html, okLabel){
 async function guarded(fn){ if (busy) return; busy = true; updateStatus(); try { await fn(); } finally { busy = false; prog(null); updateStatus(); } }
 
 // ---------------------------------------------------------------- actions
-async function connect(){
-  if (connected) await disconnect();
-  setMsg(T("connecting")); logHeader();
-  const demo = $("demo").checked;
-  if (!demo && !("serial" in navigator)){ setMsg(T("noserial"), "err"); return; }
-  if (demo) tr = new DemoTransport();
-  else {
-    let port;
-    try { port = await navigator.serial.requestPort(); } catch (e){ setMsg(T("noport"), "err"); log("ERR", "requestPort: " + e.message); return; }
-    tr = new SerialTransport(port);
-  }
+// open a transport and ask for the version; tries the chosen baud first, then the other one
+async function probe(t, demo){
   const bauds = [+$("baud").value, ...[921600, 115200].filter(b => b !== +$("baud").value)];
   for (const baud of bauds){
     try {
-      if (!demo && tr.port.readable) await tr.close();
-      log("INFO", `open port ${tr.info()} @ ${baud} 8-N-1`);
-      await tr.open(baud);
-    } catch (e){ log("ERR", "open: " + e.message); setMsg(T("busy"), "err"); tr = null; return; }
-    await sleep(100); tr.flush();
+      log("INFO", `open port ${t.info()} @ ${baud} 8-N-1`);
+      await t.open(baud);
+    } catch (e){ log("WARN", "open: " + e.message); return {err: "busy"}; }
+    tr = t; await sleep(100); t.flush();
     const v = await cmdVersion();
-    if (v){ verInfo = v; connected = true; $("baud").value = String(baud);
-      log("INFO", `version reply: x=${v[0]} y=${v[1]} id='${String.fromCharCode(v[2])}' (Ostrich style: 10/xx/'O')`);
-      break; }
+    if (v){ $("baud").value = String(baud); return {v}; }
     log("WARN", `no reply to VV at ${baud} baud`);
     if (demo) break;
-    await tr.close();
+    await t.close();
   }
-  if (!connected){ setMsg(T("noresp"), "err"); tr = null; updateStatus();
-    download(`lamik_blad_polaczenia_${stamp()}_protokol.txt`, logText(), "text/plain"); return; }
-  readMode = null;
+  tr = null;
+  return {err: "noresp"};
+}
+function found(v){
+  verInfo = v; connected = true; readMode = null;
+  log("INFO", `version reply: x=${v[0]} y=${v[1]} id='${String.fromCharCode(v[2])}' (Ostrich style: 10/xx/'O')`);
   setMsg(T("connected"), "ok"); setHint("h1"); updateStatus();
+}
+// auto = page start: only ports this page was already allowed to use, no port dialog
+async function connect(auto){
+  if (connected) await disconnect();
+  logHeader();
+  const demo = $("demo").checked;
+  if (demo){ setMsg(T("connecting")); const r = await probe(new DemoTransport(), true); if (r.v) found(r.v); return; }
+  if (!("serial" in navigator)){ setMsg(T("noserial"), "err"); return; }
+  setMsg(T("detecting"));
+  // 1) ports allowed before: try each one (like "Detect Hardware At Startup" in TunerPro)
+  const known = await navigator.serial.getPorts();
+  log("INFO", `detect: ${known.length} port(s) allowed earlier`);
+  let lastErr = null;
+  for (const port of known){
+    const r = await probe(new SerialTransport(port), false);
+    if (r.v) return found(r.v);
+    lastErr = r.err;
+  }
+  if (auto){ setMsg(known.length ? T("noresp") : "", known.length ? "err" : ""); return; }
+  // 2) ask the user once; FTDI devices only (USB VID 0x0403) unless "show all ports" is ticked
+  let port;
+  try {
+    port = await navigator.serial.requestPort($("allPorts").checked ? {} : {filters: [{usbVendorId: 0x0403}]});
+  } catch (e){ log("WARN", "requestPort: " + e.message); setMsg(T(lastErr === "busy" ? "busy" : "noport") + " " + T("tryall"), "err"); return; }
+  if (known.includes(port)){ setMsg(T(lastErr === "busy" ? "busy" : "noresp"), "err"); return; }
+  const r = await probe(new SerialTransport(port), false);
+  if (r.v) return found(r.v);
+  setMsg(T(r.err), "err"); updateStatus();
+  download(`lamik_blad_polaczenia_${stamp()}_protokol.txt`, logText(), "text/plain");
 }
 async function disconnect(){
   if (tr){ log("INFO", "disconnect"); await tr.close(); }
@@ -498,7 +521,7 @@ async function liveTest(){
 
 // ---------------------------------------------------------------- wiring
 $("lang").onchange = () => { lang = $("lang").value; applyLang(); };
-$("bConn").onclick = () => guarded(connect);
+$("bConn").onclick = () => guarded(() => connect(false));
 $("bRead").onclick = () => guarded(doRead);
 $("bWrite").onclick = () => guarded(doWrite);
 $("bDisc").onclick = () => guarded(disconnect);
@@ -509,6 +532,8 @@ $("demo").onchange = () => { if (connected) guarded(disconnect); updateStatus();
 if (!("serial" in navigator)) $("noSerial").style.display = "block";
 if (navigator.serial) navigator.serial.addEventListener("disconnect", () => { if (connected && !$("demo").checked){ log("WARN", "USB device disconnected"); tr = null; connected = false; updateStatus(); setMsg(T("noresp"), "err"); } });
 applyLang();
+// start-up detection: silently try the ports this page may already use
+if ("serial" in navigator) guarded(() => connect(true));
 </script>
 </body>
 </html>
