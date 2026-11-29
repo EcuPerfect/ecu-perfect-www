@@ -1,0 +1,942 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ECU-Perfect – Road Dyno (GPS) – prototype</title>
+<style>
+  :root { --bg:#14171c; --panel:#1e232b; --line:#323a46; --txt:#e8ecf1; --dim:#9aa5b4;
+          --acc:#e8562c; --ok:#3fb950; --warn:#d29922; --bad:#f85149; --blue:#4c8dff; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,Segoe UI,Roboto,Arial,sans-serif; background:var(--bg); color:var(--txt); }
+  header { padding:10px 14px; background:#0d0f13; border-bottom:1px solid var(--line); display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; }
+  header h1 { font-size:17px; margin:0; } header h1 span { color:var(--acc); }
+  #gpsBar { font-size:13px; display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+  .pill { padding:3px 9px; border-radius:12px; background:#333; font-weight:600; }
+  .pill.ok { background:#1f4d2b; color:#7ee08f; } .pill.warn { background:#4d3d12; color:#f0c75e; } .pill.bad { background:#4d1c1c; color:#ff8f8a; }
+  nav { display:flex; flex-wrap:wrap; gap:4px; padding:8px 10px; background:#181c22; border-bottom:1px solid var(--line); }
+  nav button { flex:1 1 auto; background:var(--panel); color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:10px 8px; font-size:14px; cursor:pointer; }
+  nav button.active { background:var(--acc); border-color:var(--acc); color:#fff; font-weight:700; }
+  main { padding:12px; max-width:980px; margin:0 auto; }
+  section { display:none; } section.active { display:block; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px; margin-bottom:12px; }
+  .card h2 { margin:0 0 10px; font-size:16px; } .card h3 { margin:12px 0 8px; font-size:14px; color:var(--dim); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:10px 16px; }
+  label { display:block; font-size:13px; color:var(--dim); margin-bottom:3px; }
+  input[type=number], input[type=text], select { width:100%; padding:9px; font-size:16px; background:#0f1216; color:var(--txt); border:1px solid var(--line); border-radius:6px; }
+  .chk { display:flex; gap:8px; align-items:center; font-size:15px; color:var(--txt); }
+  .chk input { width:22px; height:22px; }
+  .btn { background:var(--acc); color:#fff; border:0; border-radius:8px; padding:13px 20px; font-size:16px; font-weight:700; cursor:pointer; margin:4px 6px 4px 0; }
+  .btn.sec { background:#3a4350; } .btn.ok { background:#238636; } .btn.bad { background:#b62324; }
+  .btn:disabled { opacity:.45; cursor:not-allowed; }
+  .hint { font-size:13px; color:var(--dim); line-height:1.45; }
+  .warnbox { background:#3a2f12; border:1px solid #6b5517; color:#f0d58a; padding:9px 11px; border-radius:8px; font-size:13px; margin:8px 0; }
+  .kv { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; }
+  .kv div { background:#151920; border:1px solid var(--line); border-radius:8px; padding:8px; }
+  .kv b { display:block; font-size:12px; color:var(--dim); font-weight:500; } .kv span { font-size:19px; font-weight:700; }
+  table { border-collapse:collapse; width:100%; font-size:14px; }
+  th, td { border-bottom:1px solid var(--line); padding:6px 8px; text-align:right; } th { color:var(--dim); font-weight:600; }
+  td:first-child, th:first-child { text-align:left; }
+  .runs td button { padding:4px 10px; font-size:13px; margin:0; }
+  #calibInfo { font-size:18px; font-weight:700; }
+  canvas#chart { width:100%; background:#fff; border-radius:8px; display:block; }
+  #overlay { position:fixed; inset:0; background:rgba(8,10,13,.97); z-index:50; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:20px; }
+  #ovTitle { font-size:22px; color:var(--dim); } #ovBig { font-size:120px; font-weight:800; line-height:1.05; } #ovSub { font-size:22px; margin:10px 0 20px; color:var(--dim); }
+  #ovStop { font-size:30px; padding:26px 60px; border-radius:16px; }
+  #modal { position:fixed; inset:0; background:rgba(0,0,0,.75); z-index:60; display:flex; align-items:center; justify-content:center; padding:14px; }
+  #modal .card { max-width:420px; width:100%; }
+  .hidden { display:none !important; }
+  #toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:#2d333b; border:1px solid var(--line); padding:10px 16px; border-radius:8px; z-index:70; font-size:14px; }
+  #printArea { display:none; }
+  @media print {
+    body { background:#fff; color:#000; }
+    header, nav, main, #overlay, #modal, #toast { display:none !important; }
+    #printArea { display:block; font-family:Arial,sans-serif; color:#000; }
+    #printArea table { font-size:11px; } #printArea th, #printArea td { border-bottom:1px solid #ccc; padding:2px 6px; color:#000; }
+    #printArea img { width:100%; }
+    .pagebreak { page-break-before:always; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1><span>ECU-Perfect</span> Road Dyno (GPS) <small style="color:#9aa5b4;font-weight:400">prototype</small></h1>
+  <div id="gpsBar">
+    <span id="barStatus" class="pill bad">GPS: off</span>
+    <span>Speed: <b id="barSpeed">–</b> km/h</span>
+    <span>RPM: <b id="barRpm">–</b></span>
+    <span>Rate: <b id="barRate">–</b> Hz</span>
+  </div>
+</header>
+
+<nav id="tabs">
+  <button data-tab="car" class="active">1. Car &amp; conditions</button>
+  <button data-tab="gps">2. GPS</button>
+  <button data-tab="calib">3. Gear calibration</button>
+  <button data-tab="accel">4. Acceleration</button>
+  <button data-tab="loss">5. Losses (coast-down)</button>
+  <button data-tab="results">6. Results</button>
+</nav>
+
+<main>
+<!-- ============ TAB 1: CAR & CONDITIONS ============ -->
+<section id="tab-car" class="active">
+  <div class="card">
+    <h2>Car data and measurement conditions</h2>
+    <div class="grid">
+      <div><label for="mass">Car weight incl. driver and fuel [kg]</label><input type="number" id="mass" step="1" min="300" max="5000"></div>
+      <div><label for="tempC">Air temperature [°C]</label><input type="number" id="tempC" step="0.5" min="-40" max="60"></div>
+      <div><label for="pHpa">Atmospheric pressure (absolute, not sea-level) [hPa]</label><input type="number" id="pHpa" step="1" min="700" max="1100"></div>
+      <div style="align-self:end"><label class="chk"><input type="checkbox" id="din"> DIN 70020 standard (correct result to 1013 hPa / 20 °C)</label></div>
+    </div>
+    <h3>Advanced</h3>
+    <div class="grid">
+      <div><label for="rotPct">Rotating mass allowance [% of weight]</label><input type="number" id="rotPct" step="0.5" min="0" max="30"></div>
+      <div><label for="extraLossPct">Gearbox loss not seen by coast-down [%]</label><input type="number" id="extraLossPct" step="0.5" min="0" max="30"></div>
+      <div><label for="cdA">Fallback Cd·A [m²] (used without loss run)</label><input type="number" id="cdA" step="0.01" min="0.2" max="2"></div>
+      <div><label for="crr">Fallback rolling resistance Crr [-]</label><input type="number" id="crr" step="0.001" min="0.005" max="0.05"></div>
+    </div>
+    <p class="hint">Rotating mass allowance: wheels, driveshafts, gearbox and engine flywheel also have to be accelerated. 3–5 % in 3rd/4th gear is typical (more in low gears).<br>
+    Gearbox loss: the coast-down (clutch pressed) measures air drag, rolling resistance and part of the driveline drag. The gearbox losses under load are not included – set e.g. 3–5 % to get an engine (crank) estimate; 0 % = power at the wheels plus road load.<br>
+    Pressure: use the absolute (station) pressure, not the sea-level (QNH) value from weather apps. Wrocław ≈ 120 m a.s.l. → about 14 hPa lower than QNH.</p>
+  </div>
+</section>
+
+<!-- ============ TAB 2: GPS ============ -->
+<section id="tab-gps">
+  <div class="card">
+    <h2>GPS source</h2>
+    <div class="grid">
+      <div><label for="gpsSource">Source</label>
+        <select id="gpsSource">
+          <option value="phone">Phone GPS (this device)</option>
+          <option value="sim">Simulator (test without a car)</option>
+        </select></div>
+      <div id="simRateBox"><label for="simRate">Simulator sample rate</label>
+        <select id="simRate"><option value="1">1 Hz (typical phone)</option><option value="5">5 Hz</option><option value="10">10 Hz</option><option value="25">25 Hz</option></select></div>
+    </div>
+    <div style="margin-top:10px">
+      <button class="btn" id="btnGpsStart">Start / test GPS</button>
+      <button class="btn sec" id="btnGpsStop">Stop GPS</button>
+    </div>
+    <div id="envInfo" class="hint" style="margin-top:6px"></div>
+  </div>
+  <div class="card">
+    <h2>GPS test – live</h2>
+    <div class="kv">
+      <div><b>Status</b><span id="gStatus">off</span></div>
+      <div><b>Speed [km/h]</b><span id="gSpeed">–</span></div>
+      <div><b>Position accuracy [m]</b><span id="gAcc">–</span></div>
+      <div><b>Samples received</b><span id="gCount">0</span></div>
+      <div><b>Sample rate [Hz]</b><span id="gRate">–</span></div>
+      <div><b>Timestamp interval mean / std [ms]</b><span id="gDt">–</span></div>
+      <div><b>Arrival interval std [ms]</b><span id="gArr">–</span></div>
+      <div><b>Last sample age [s]</b><span id="gAge">–</span></div>
+    </div>
+    <p class="hint">The phone usually delivers 1 sample per second. "Timestamp interval std" shows how regular the timestamps of the measurements are (lower = better); "arrival interval std" shows how irregular the delivery to the page is. With a phone the result is approximate – compare runs made with the same phone, car and road.<br>
+    Speed is shown only when the phone reports a GPS speed (usually after a few seconds of driving; when standing still it may stay empty).</p>
+  </div>
+</section>
+
+<!-- ============ TAB 3: CALIBRATION ============ -->
+<section id="tab-calib">
+  <div class="card">
+    <h2>Gear ratio calibration</h2>
+    <p class="hint">Drive in the gear you will use for the acceleration run (3rd or 4th recommended), hold a constant engine speed (e.g. 3000 rpm on the rev counter), press <b>Calibrate</b> and confirm when the rpm is steady. RPM is then calculated from speed: RPM = k × km/h. Repeat the calibration when you change the gear or the car.</p>
+    <div id="calibInfo">No calibration</div>
+    <div class="hint" id="calibInfo2"></div>
+    <div style="margin-top:10px"><button class="btn" id="btnCalib">Calibrate</button></div>
+    <h3>Manual value (optional)</h3>
+    <div class="grid"><div><label for="kManual">k [rpm per km/h]</label><input type="number" id="kManual" step="0.01" min="5" max="200"></div>
+    <div style="align-self:end"><button class="btn sec" id="btnKManual">Use manual value</button></div></div>
+  </div>
+</section>
+
+<!-- ============ TAB 4: ACCELERATION ============ -->
+<section id="tab-accel">
+  <div class="card">
+    <h2>Acceleration phase</h2>
+    <label class="chk"><input type="checkbox" id="chain"> After the acceleration run, automatically start the loss measurement</label>
+    <p class="hint">1. Drive in the calibrated gear at low rpm (e.g. 1500 rpm). 2. Press <b>Start</b>, after the countdown 3-2-1 go full throttle. 3. At the end: press <b>Stop</b>, or press the clutch – the deceleration is detected automatically. With the checkbox on, the loss measurement starts right away from the moment of deceleration (keep the clutch pressed and coast).</p>
+    <button class="btn" id="btnAccelStart">Start</button>
+    <div class="warnbox">Measure only on a closed or suitable road, in accordance with traffic rules. You drive at your own risk.</div>
+  </div>
+  <div class="card"><h2>Acceleration runs</h2><div id="accelRuns" class="hint">No runs yet.</div></div>
+</section>
+
+<!-- ============ TAB 5: LOSSES ============ -->
+<section id="tab-loss">
+  <div class="card">
+    <h2>Loss measurement (coast-down)</h2>
+    <div class="grid"><div><label for="lossMaxS">Max time [s] – stops automatically</label><input type="number" id="lossMaxS" step="1" min="3" max="120"></div></div>
+    <p class="hint">Get to high speed in the measured gear (close to the end of the acceleration range). Press <b>Start</b>, on "GO" press the clutch (or neutral) and coast without braking. The measurement stops after the max time, below 15 km/h, or with <b>Stop</b>.</p>
+    <button class="btn" id="btnLossStart">Start</button>
+  </div>
+  <div class="card"><h2>Loss runs</h2><div id="lossRuns" class="hint">No runs yet.</div></div>
+</section>
+
+<!-- ============ TAB 6: RESULTS ============ -->
+<section id="tab-results">
+  <div class="card">
+    <h2>Results</h2>
+    <div class="grid">
+      <div><label for="selAccel">Acceleration run</label><select id="selAccel"></select></div>
+      <div><label>Loss runs used</label><div id="selLoss" class="hint">–</div></div>
+    </div>
+    <div style="margin-top:10px">
+      <button class="btn" id="btnGen">Generate</button>
+      <button class="btn sec" id="btnPdf" disabled>Save PDF</button>
+      <button class="btn sec" id="btnExport">Export raw data (JSON)</button>
+      <label class="btn sec" style="display:inline-block">Import raw data<input type="file" id="fileImport" accept=".json" class="hidden"></label>
+    </div>
+  </div>
+  <div id="resBox" class="hidden">
+    <div class="card"><canvas id="chart"></canvas></div>
+    <div class="card"><h2>Summary</h2><div class="kv" id="resKv"></div><div id="resWarn"></div><div class="hint" id="resModel"></div></div>
+    <div class="card"><h2>Table (every 100 rpm)</h2><div id="resTable"></div></div>
+  </div>
+</section>
+</main>
+
+<!-- Measurement overlay (big for in-car use) -->
+<div id="overlay" class="hidden">
+  <div id="ovTitle"></div>
+  <div id="ovBig"></div>
+  <div id="ovSub"></div>
+  <button class="btn bad" id="ovStop">STOP</button>
+</div>
+
+<!-- Calibration popup -->
+<div id="modal" class="hidden">
+  <div class="card">
+    <h2>Gear calibration</h2>
+    <label for="calRpm">Engine speed you are holding [rpm]</label>
+    <input type="number" id="calRpm" step="50" min="500" max="9000">
+    <p>Current speed: <b id="calSpeed" style="font-size:26px">–</b> km/h</p>
+    <p class="hint">Hold the rpm steady, then confirm. The average speed of the last second is used.</p>
+    <button class="btn ok" id="btnCalOk">Confirm – I am at this rpm now</button>
+    <button class="btn sec" id="btnCalCancel">Cancel</button>
+  </div>
+</div>
+
+<div id="toast" class="hidden"></div>
+<div id="printArea"></div>
+
+<script>
+'use strict';
+// ===== CORE-BEGIN =====
+// Calculation core. Kept independent from the UI so it can later be moved to the server unchanged.
+const Core = (() => {
+  const G = 9.80665;
+  const PS_W = 735.49875; // 1 PS (metric horsepower) in watts
+
+  // Air density from temperature [°C] and absolute pressure [hPa] (dry air)
+  function airDensity(tC, pHpa) { return (pHpa * 100) / (287.05 * (tC + 273.15)); }
+
+  // DIN 70020 correction factor (reference 1013 hPa, 20 °C)
+  function dinFactor(tC, pHpa) { return (1013 / pHpa) * Math.sqrt((tC + 273.15) / 293.15); }
+
+  // Sort by time, drop invalid values and duplicated timestamps
+  function cleanSamples(samples) {
+    const s = samples.filter(x => isFinite(x.t) && isFinite(x.v) && x.v >= 0).slice().sort((a, b) => a.t - b.t);
+    const out = [];
+    for (const x of s) {
+      if (out.length && Math.abs(x.t - out[out.length - 1].t) < 1e-6) continue;
+      out.push(x);
+    }
+    return out;
+  }
+
+  // Solve a 3x3 linear system (Gauss-Jordan with pivoting); returns null when singular
+  function solve3(M, b) {
+    const A = [[M[0][0], M[0][1], M[0][2], b[0]], [M[1][0], M[1][1], M[1][2], b[1]], [M[2][0], M[2][1], M[2][2], b[2]]];
+    for (let c = 0; c < 3; c++) {
+      let piv = c;
+      for (let r = c + 1; r < 3; r++) if (Math.abs(A[r][c]) > Math.abs(A[piv][c])) piv = r;
+      if (Math.abs(A[piv][c]) < 1e-12) return null;
+      const tmp = A[c]; A[c] = A[piv]; A[piv] = tmp;
+      for (let r = 0; r < 3; r++) {
+        if (r === c) continue;
+        const f = A[r][c] / A[c][c];
+        for (let k = c; k < 4; k++) A[r][k] -= f * A[c][k];
+      }
+    }
+    return [A[0][3] / A[0][0], A[1][3] / A[1][1], A[2][3] / A[2][2]];
+  }
+
+  function lowerBound(samples, t) {
+    let lo = 0, hi = samples.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (samples[m].t < t) lo = m + 1; else hi = m; }
+    return lo;
+  }
+
+  // Weighted local quadratic fit of speed around t0 (tricube weights, half-window h).
+  // Returns smoothed speed v [m/s] and its derivative a [m/s²].
+  function localFit(samples, t0, h) {
+    const S = [0, 0, 0, 0, 0], R = [0, 0, 0];
+    let n = 0, left = 0, right = 0;
+    for (let i = lowerBound(samples, t0 - h); i < samples.length && samples[i].t <= t0 + h; i++) {
+      const x = samples[i].t - t0, u = Math.abs(x) / h;
+      const w = Math.pow(1 - u * u * u, 3);
+      if (w <= 0) continue;
+      n++; if (x < 0) left++; else if (x > 0) right++;
+      let xp = 1;
+      for (let k = 0; k < 5; k++) { S[k] += w * xp; if (k < 3) R[k] += w * samples[i].v * xp; xp *= x; }
+    }
+    if (n < 4 || left < 1 || right < 1) return null;
+    const c = solve3([[S[0], S[1], S[2]], [S[1], S[2], S[3]], [S[2], S[3], S[4]]], R);
+    if (!c) return null;
+    return { v: c[0], a: c[1] };
+  }
+
+  // Smoothed speed and acceleration on a regular time grid
+  function smoothSeries(samples, halfWindow, dt) {
+    const n = samples.length;
+    if (n < 5) return { points: [], rate: 0, h: 0 };
+    const dur = samples[n - 1].t - samples[0].t;
+    if (dur <= 0) return { points: [], rate: 0, h: 0 };
+    const rate = (n - 1) / dur;
+    const h = Math.max(halfWindow, 3 / rate); // at least ~6 samples in the window
+    const pts = [];
+    const tA = samples[0].t + h * 0.5, tB = samples[n - 1].t - h * 0.5;
+    for (let t = tA; t <= tB + 1e-9; t += dt) {
+      const f = localFit(samples, t, h);
+      if (f) pts.push({ t, v: f.v, a: f.a });
+    }
+    return { points: pts, rate, h };
+  }
+
+  // Fit the resistance force F(v) = A + B·v² from coast-down runs (F = mass × deceleration)
+  function fitLoss(runs, mass) {
+    const pts = [];
+    for (const raw of runs) {
+      const s = cleanSamples(raw);
+      if (s.length < 5) continue;
+      const t0 = s[0].t + 0.7; // skip the clutch transition
+      const trimmed = s.filter(x => x.t >= t0);
+      const sm = smoothSeries(trimmed, 1.0, 0.1);
+      for (const p of sm.points) if (p.v > 15 / 3.6 && p.a < 0) pts.push({ v: p.v, F: -p.a * mass });
+    }
+    if (pts.length < 8) return null;
+    let s00 = 0, s01 = 0, s11 = 0, r0 = 0, r1 = 0;
+    for (const p of pts) { const x = p.v * p.v; s00 += 1; s01 += x; s11 += x * x; r0 += p.F; r1 += p.F * x; }
+    const det = s00 * s11 - s01 * s01;
+    let A, B;
+    if (Math.abs(det) > 1e-9 * s00 * s11) { A = (r0 * s11 - r1 * s01) / det; B = (s00 * r1 - s01 * r0) / det; }
+    else { A = r0 / s00; B = 0; }
+    if (B < 0) { B = 0; A = r0 / s00; }
+    if (A < 0) { A = 0; B = r1 / s11; }
+    let se = 0, vMin = Infinity, vMax = 0;
+    for (const p of pts) { const e = p.F - (A + B * p.v * p.v); se += e * e; vMin = Math.min(vMin, p.v); vMax = Math.max(vMax, p.v); }
+    return { A, B, n: pts.length, vMin, vMax, rmse: Math.sqrt(se / pts.length) };
+  }
+
+  function interp(curve, rpm, key) {
+    if (rpm < curve[0].rpm || rpm > curve[curve.length - 1].rpm) return null;
+    let lo = 0, hi = curve.length - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (curve[m].rpm <= rpm) lo = m; else hi = m; }
+    const a = curve[lo], b = curve[hi];
+    if (b.rpm === a.rpm) return a[key];
+    return a[key] + (b[key] - a[key]) * (rpm - a.rpm) / (b.rpm - a.rpm);
+  }
+
+  // Main calculation.
+  // s: { mass, tempC, pHpa, din, rotPct, extraLossPct, cdA, crr, k (rpm per km/h) }
+  function computeDyno(accelSamples, lossRuns, s) {
+    const warnings = [];
+    if (!(s.k > 0)) throw new Error('Gear calibration is missing.');
+    const rho = airDensity(s.tempC, s.pHpa);
+    const loss = fitLoss(lossRuns, s.mass);
+    let lossFn, lossInfo;
+    if (loss) {
+      lossFn = v => loss.A + loss.B * v * v;
+      lossInfo = Object.assign({ type: 'measured' }, loss);
+    } else {
+      const A = s.mass * G * s.crr, B = 0.5 * rho * s.cdA;
+      lossFn = v => A + B * v * v;
+      lossInfo = { type: 'estimated', A, B };
+      warnings.push(lossRuns.length ? 'Loss runs gave too few usable points – road load estimated from Cd·A and Crr.' : 'No loss run selected – road load estimated from Cd·A and Crr.');
+    }
+    const clean = cleanSamples(accelSamples);
+    const sm = smoothSeries(clean, 1.5, 0.05);
+    if (sm.points.length < 10) throw new Error('Acceleration run is too short or has too few samples.');
+    if (sm.rate < 5) warnings.push('Low sample rate (' + sm.rate.toFixed(1) + ' Hz) – the curve is strongly smoothed and approximate; short peaks are not visible.');
+
+    // Use the part from throttle-on to peak speed
+    // Cut the end before the raw speed peak by the smoothing half-window,
+    // so the clutch-in / throttle-off transition does not bend the curve down.
+    let tPeakRaw = clean[0].t, vPeakRaw = -1;
+    for (const x of clean) if (x.v > vPeakRaw) { vPeakRaw = x.v; tPeakRaw = x.t; }
+    let pts = sm.points.filter(p => p.t <= tPeakRaw - sm.h * 0.7);
+    const i0 = pts.findIndex(p => p.a > 0.3);
+    if (i0 < 0) throw new Error('No acceleration found in the run.');
+    pts = pts.slice(i0);
+
+    const mEff = s.mass * (1 + s.rotPct / 100);
+    const K = s.din ? dinFactor(s.tempC, s.pHpa) : 1;
+    const eta = 1 - s.extraLossPct / 100;
+    const curve = [];
+    let lastRpm = -1;
+    for (const p of pts) {
+      const rpm = s.k * p.v * 3.6;
+      if (rpm <= lastRpm) continue; // keep RPM strictly increasing
+      lastRpm = rpm;
+      const Fl = lossFn(p.v);
+      const P = (mEff * p.a + Fl) * p.v * K / eta;      // W
+      const T = P / (rpm * 2 * Math.PI / 60);            // Nm
+      curve.push({ rpm, v: p.v, a: p.a, P, T, lossShare: Fl / (mEff * p.a + Fl) });
+    }
+    if (curve.length < 5) throw new Error('Too few points after processing.');
+    if (loss) {
+      const vMinRun = curve[0].v, vMaxRun = curve[curve.length - 1].v;
+      if (vMaxRun > loss.vMax * 1.1 || vMinRun < loss.vMin * 0.9)
+        warnings.push('The acceleration speed range (' + (vMinRun * 3.6).toFixed(0) + '–' + (vMaxRun * 3.6).toFixed(0) + ' km/h) is wider than the loss-run range (' + (loss.vMin * 3.6).toFixed(0) + '–' + (loss.vMax * 3.6).toFixed(0) + ' km/h) – losses are extrapolated.');
+    }
+    const table = [];
+    const r0 = Math.ceil(curve[0].rpm / 100) * 100, r1 = Math.floor(curve[curve.length - 1].rpm / 100) * 100;
+    for (let r = r0; r <= r1; r += 100) table.push({ rpm: r, P: interp(curve, r, 'P'), T: interp(curve, r, 'T') });
+    let pk = curve[0], tk = curve[0];
+    for (const c of curve) { if (c.P > pk.P) pk = c; if (c.T > tk.T) tk = c; }
+    return { curve, table, peakP: pk, peakT: tk, K, rho, lossInfo, warnings, rate: sm.rate, h: sm.h };
+  }
+
+  // Simple car simulator used for testing without driving
+  function createSimulator(o) {
+    const cfg = Object.assign({ mass: 1600, k: 36, cdA: 0.62, crr: 0.012, rho: 1.204, eta: 0.93, rotPct: 4, redline: 5600, noiseKmh: 0.15 }, o || {});
+    const st = { t: 0, v: 40 / 3.6, mode: 'cruise', target: 40 / 3.6 };
+    const epoch = Math.floor(Date.now() / 1000);
+    let spare = null;
+    function gauss() {
+      if (spare !== null) { const r = spare; spare = null; return r; }
+      let u = 0, v = 0; while (u === 0) u = Math.random(); v = Math.random();
+      const m = Math.sqrt(-2 * Math.log(u)); spare = m * Math.sin(2 * Math.PI * v); return m * Math.cos(2 * Math.PI * v);
+    }
+    function engTorque(rpm) {
+      if (rpm < 1000) return 150;
+      if (rpm < 1350) return 150 + (rpm - 1000) / 350 * 150;
+      if (rpm <= 4200) return 300;
+      return Math.max(0, 300 - (rpm - 4200) * 0.06);
+    }
+    function engPowerW(rpm) { return engTorque(rpm) * rpm * 2 * Math.PI / 60; }
+    function roadF(v) { return cfg.mass * G * cfg.crr + 0.5 * cfg.rho * cfg.cdA * v * v; }
+    function step(dt) {
+      let a = 0;
+      if (st.mode === 'accel') {
+        const rpm = cfg.k * st.v * 3.6;
+        if (rpm >= cfg.redline) st.mode = 'coast'; // driver presses the clutch at redline
+        else a = (engPowerW(rpm) * cfg.eta / Math.max(st.v, 1) - roadF(st.v)) / (cfg.mass * (1 + cfg.rotPct / 100));
+      }
+      if (st.mode === 'coast') a = -roadF(st.v) / cfg.mass;
+      if (st.mode === 'cruise') a = Math.max(-3, Math.min(3, (st.target - st.v) * 1.5));
+      st.v = Math.max(0, st.v + a * dt);
+      st.t += dt;
+    }
+    return {
+      cfg, st, step, engPowerW, engTorque,
+      setMode(m) { st.mode = m; },
+      cruiseAtRpm(rpm) { st.mode = 'cruise'; st.target = rpm / cfg.k / 3.6; },
+      sample() { return { t: epoch + st.t, v: Math.max(0, st.v + gauss() * cfg.noiseKmh / 3.6) }; }
+    };
+  }
+
+  return { G, PS_W, airDensity, dinFactor, cleanSamples, smoothSeries, fitLoss, computeDyno, createSimulator };
+})();
+// ===== CORE-END =====
+
+// ====================== APP / UI ======================
+const $ = id => document.getElementById(id);
+const STORE_KEY = 'ecup_roaddyno_v1';
+const DEFAULTS = { mass: 1600, tempC: 20, pHpa: 1013, din: true, rotPct: 4, extraLossPct: 0, cdA: 0.65, crr: 0.012,
+                   chain: true, lossMaxS: 15, gpsSource: 'phone', simRate: '1', calRpm: 3000 };
+const SETTING_IDS = ['mass', 'tempC', 'pHpa', 'din', 'rotPct', 'extraLossPct', 'cdA', 'crr', 'chain', 'lossMaxS', 'gpsSource', 'simRate'];
+
+const app = {
+  settings: Object.assign({}, DEFAULTS),
+  calib: null,               // { k, rpm, kmh, at, manual }
+  runs: [], nextRunId: 1,
+  phase: 'idle',             // idle | countdown | accel | loss
+  rec: null,
+  gps: { on: false, source: null, buf: [], count: 0, last: null, posAcc: null, err: null, watchId: null, simTimer: null },
+  sim: null, wake: null, audio: null, countdownTimer: null, lastResult: null
+};
+
+// ---------- persistence (localStorage may be unavailable) ----------
+function loadStore() {
+  try {
+    const d = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
+    if (d.settings) Object.assign(app.settings, d.settings);
+    if (d.calib) app.calib = d.calib;
+  } catch (e) { /* ignore */ }
+}
+function saveStore() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify({ settings: app.settings, calib: app.calib })); } catch (e) { /* ignore */ }
+}
+function readSettingsFromUI() {
+  for (const id of SETTING_IDS) {
+    const el = $(id);
+    if (el.type === 'checkbox') app.settings[id] = el.checked;
+    else if (el.type === 'number') { const v = parseFloat(el.value); if (isFinite(v)) app.settings[id] = v; }
+    else app.settings[id] = el.value;
+  }
+  saveStore();
+}
+function writeSettingsToUI() {
+  for (const id of SETTING_IDS) {
+    const el = $(id);
+    if (el.type === 'checkbox') el.checked = !!app.settings[id]; else el.value = app.settings[id];
+  }
+  $('simRateBox').classList.toggle('hidden', app.settings.gpsSource !== 'sim');
+}
+
+// ---------- small helpers ----------
+function toast(msg, ms) {
+  const t = $('toast'); t.textContent = msg; t.classList.remove('hidden');
+  clearTimeout(toast._h); toast._h = setTimeout(() => t.classList.add('hidden'), ms || 3500);
+}
+function fmt(x, d) { return (x === null || x === undefined || !isFinite(x)) ? '–' : x.toFixed(d); }
+function rpmFromV(v) { return app.calib && app.calib.k ? app.calib.k * v * 3.6 : null; }
+function recentAvg(arr, tNow, win) {
+  let s = 0, n = 0;
+  for (let i = arr.length - 1; i >= 0 && arr[i].t >= tNow - win; i--) { s += arr[i].v; n++; }
+  if (n === 0 && arr.length) return arr[arr.length - 1].v;
+  return s / n;
+}
+function beep(freq, ms) {
+  try {
+    if (!app.audio) app.audio = new (window.AudioContext || window.webkitAudioContext)();
+    const o = app.audio.createOscillator(), g = app.audio.createGain();
+    o.frequency.value = freq; o.connect(g); g.connect(app.audio.destination);
+    g.gain.setValueAtTime(0.25, app.audio.currentTime);
+    o.start(); o.stop(app.audio.currentTime + ms / 1000);
+  } catch (e) { /* audio not available */ }
+}
+async function requestWake() {
+  try { if ('wakeLock' in navigator && !app.wake) { app.wake = await navigator.wakeLock.request('screen'); app.wake.addEventListener('release', () => { app.wake = null; }); } } catch (e) { /* ignore */ }
+}
+function releaseWake() { try { if (app.wake) app.wake.release(); } catch (e) { /* ignore */ } app.wake = null; }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && app.gps.on) requestWake(); });
+
+// ---------- GPS sources ----------
+function emitSample(s) {
+  const g = app.gps;
+  s.recv = performance.now();
+  if (g.last && Math.abs(s.t - g.last.t) < 1e-6) return; // same fix delivered twice
+  g.last = s; g.count++;
+  g.buf.push(s);
+  while (g.buf.length && g.buf[0].t < s.t - 30) g.buf.shift();
+  if (app.rec) handleRecSample(s);
+}
+
+function startPhoneGps() {
+  if (!('geolocation' in navigator)) { toast('Geolocation is not available in this browser.'); return false; }
+  if (!window.isSecureContext) toast('Warning: the page is not on HTTPS/localhost – the browser may block GPS.', 6000);
+  app.gps.watchId = navigator.geolocation.watchPosition(p => {
+    app.gps.err = null;
+    app.gps.posAcc = p.coords.accuracy;
+    const v = p.coords.speed;
+    if (v === null || v === undefined || isNaN(v)) { app.gps.noSpeed = true; return; }
+    app.gps.noSpeed = false;
+    emitSample({ t: p.timestamp / 1000, v: v });
+  }, err => {
+    app.gps.err = err.code === 1 ? 'permission denied' : err.code === 2 ? 'position unavailable' : 'timeout';
+  }, { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
+  return true;
+}
+
+function startSimGps() {
+  app.sim = Core.createSimulator();
+  const rate = parseFloat(app.settings.simRate) || 1;
+  const period = 1000 / rate;
+  let acc = 0, lastMs = performance.now();
+  // run the physics at 100 Hz, emit samples at the selected rate (exact GNSS-like timestamps)
+  app.gps.simTimer = setInterval(() => {
+    const now = performance.now(); let dt = (now - lastMs) / 1000; lastMs = now;
+    if (dt > 0.5) dt = 0.5;
+    const steps = Math.max(1, Math.round(dt / 0.01));
+    for (let i = 0; i < steps; i++) {
+      app.sim.step(dt / steps);
+      acc += (dt / steps) * 1000;
+      if (acc >= period) { acc -= period; emitSample(app.sim.sample()); }
+    }
+  }, 10);
+  return true;
+}
+function simHook(what) {
+  if (!app.sim || app.gps.source !== 'sim') return;
+  if (what === 'prepAccel') app.sim.cruiseAtRpm(1500);
+  else if (what === 'goAccel') app.sim.setMode('accel');
+  else if (what === 'prepLoss') app.sim.cruiseAtRpm(5300);
+  else if (what === 'goCoast') app.sim.setMode('coast');
+  else if (what === 'calib') app.sim.cruiseAtRpm(parseFloat($('calRpm').value) || 3000);
+  else if (what === 'idle') app.sim.cruiseAtRpm(2000);
+}
+
+function gpsStart() {
+  readSettingsFromUI();
+  gpsStop();
+  const src = app.settings.gpsSource;
+  app.gps.buf = []; app.gps.count = 0; app.gps.last = null; app.gps.err = null; app.gps.noSpeed = false; app.gps.posAcc = null;
+  const ok = src === 'sim' ? startSimGps() : startPhoneGps();
+  if (ok) { app.gps.on = true; app.gps.source = src; requestWake(); }
+}
+function gpsStop() {
+  if (app.gps.watchId !== null) { navigator.geolocation.clearWatch(app.gps.watchId); app.gps.watchId = null; }
+  if (app.gps.simTimer) { clearInterval(app.gps.simTimer); app.gps.simTimer = null; }
+  app.gps.on = false; app.gps.source = null; app.sim = null;
+  releaseWake();
+}
+
+function gpsStats() {
+  const b = app.gps.buf.slice(-40);
+  if (b.length < 3) return null;
+  const dts = [], arr = [];
+  for (let i = 1; i < b.length; i++) { dts.push((b[i].t - b[i - 1].t) * 1000); arr.push(b[i].recv - b[i - 1].recv); }
+  const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+  const std = a => { const m = mean(a); return Math.sqrt(a.reduce((x, y) => x + (y - m) * (y - m), 0) / a.length); };
+  return { rate: 1000 / mean(dts), dtMean: mean(dts), dtStd: std(dts), arrStd: std(arr) };
+}
+
+// ---------- measurement state machine ----------
+function checkReady(needCalib) {
+  if (app.phase !== 'idle') { toast('A measurement is already running.'); return false; }
+  if (!app.gps.on) { toast('Start the GPS first (tab 2).'); return false; }
+  if (needCalib && !(app.calib && app.calib.k)) { toast('Gear calibration is required first (tab 3).'); return false; }
+  return true;
+}
+function countdown(cb) {
+  app.phase = 'countdown';
+  showOverlay('Get ready', '3', 'Press STOP to cancel');
+  let n = 3; beep(700, 150);
+  app.countdownTimer = setInterval(() => {
+    n--;
+    if (n > 0) { $('ovBig').textContent = String(n); beep(700, 150); }
+    else { clearInterval(app.countdownTimer); app.countdownTimer = null; $('ovBig').textContent = 'GO'; beep(1100, 450); cb(); }
+  }, 1000);
+}
+function beginRun(type, initialSamples) {
+  const run = { id: app.nextRunId++, type, created: new Date().toISOString(), source: app.gps.source,
+                samples: initialSamples || [], chained: !!initialSamples,
+                calibK: app.calib ? app.calib.k : null };
+  app.rec = { run, vMax: 0, vMaxAvg: 0, tPeak: null, vStart: null, armed: false, tStart: initialSamples && initialSamples.length ? initialSamples[0].t : null };
+  if (initialSamples) for (const s of initialSamples) if (s.v > app.rec.vMax) { app.rec.vMax = s.v; app.rec.tPeak = s.t; }
+  app.phase = type;
+  simHook(type === 'accel' ? 'goAccel' : 'goCoast');
+  requestWake();
+  showOverlay(type === 'accel' ? 'ACCELERATION – full throttle' : 'LOSSES – clutch pressed, coast', '–', '');
+}
+function handleRecSample(s) {
+  const r = app.rec;
+  r.run.samples.push({ t: s.t, v: s.v });
+  if (r.tStart === null) r.tStart = s.t;
+  const el = s.t - r.tStart;
+  if (app.phase === 'accel') {
+    if (r.vStart === null) r.vStart = s.v;
+    if (s.v > r.vMax) { r.vMax = s.v; r.tPeak = s.t; }
+    if (!r.armed && s.v > r.vStart + 5 / 3.6) r.armed = true;
+    // deceleration detection on smoothed speed (compare with the highest smoothed speed so far)
+    const vAvg = recentAvg(r.run.samples, s.t, 0.3);
+    if (!(r.vMaxAvg >= vAvg)) r.vMaxAvg = vAvg;
+    if (r.armed && vAvg < r.vMaxAvg - 1.0 / 3.6) { endAccel(true); return; }
+    if (el > 90) endAccel(false);
+  } else if (app.phase === 'loss') {
+    if (el >= app.settings.lossMaxS || s.v < 15 / 3.6) finishLoss();
+  }
+}
+function endAccel(auto) {
+  const r = app.rec; app.rec = null; app.phase = 'idle';
+  storeRun(r.run);
+  if (auto && app.settings.chain) {
+    const init = r.run.samples.filter(x => x.t >= r.tPeak).map(x => ({ t: x.t, v: x.v }));
+    toast('Deceleration detected – loss measurement started.');
+    beep(1100, 200);
+    beginRun('loss', init);
+  } else {
+    if (auto) toast('Deceleration detected – acceleration run finished.');
+    endMeasurement();
+  }
+}
+function finishLoss() {
+  const r = app.rec; app.rec = null; app.phase = 'idle';
+  storeRun(r.run);
+  beep(500, 300);
+  endMeasurement();
+}
+function stopPressed() {
+  if (app.phase === 'countdown') { clearInterval(app.countdownTimer); app.countdownTimer = null; app.phase = 'idle'; endMeasurement(); toast('Cancelled.'); }
+  else if (app.phase === 'accel') endAccel(false);
+  else if (app.phase === 'loss') finishLoss();
+  else endMeasurement();
+}
+function endMeasurement() { hideOverlay(); simHook('idle'); }
+function storeRun(run) {
+  const s = Core.cleanSamples(run.samples);
+  if (s.length < 5) { toast('Run discarded – too few samples (' + s.length + ').'); return; }
+  run.samples = s;
+  const dur = s[s.length - 1].t - s[0].t;
+  run.summary = { n: s.length, dur, rate: (s.length - 1) / dur, vMin: Math.min(...s.map(x => x.v)), vMax: Math.max(...s.map(x => x.v)) };
+  app.runs.push(run);
+  renderRuns();
+}
+function deleteRun(id) { app.runs = app.runs.filter(r => r.id !== id); renderRuns(); }
+
+// ---------- overlay ----------
+function showOverlay(title, big, sub) { $('ovTitle').textContent = title; $('ovBig').textContent = big; $('ovSub').textContent = sub; $('overlay').classList.remove('hidden'); }
+function hideOverlay() { $('overlay').classList.add('hidden'); }
+
+// ---------- calibration ----------
+function renderCalib() {
+  const c = app.calib;
+  if (!c || !c.k) { $('calibInfo').textContent = 'No calibration'; $('calibInfo2').textContent = ''; return; }
+  $('calibInfo').textContent = 'k = ' + c.k.toFixed(2) + ' rpm per km/h';
+  $('calibInfo2').textContent = (c.manual ? 'Manual value' : c.rpm + ' rpm at ' + c.kmh.toFixed(1) + ' km/h') +
+    ' · saved ' + new Date(c.at).toLocaleString() + ' · 100 km/h ≈ ' + Math.round(c.k * 100) + ' rpm';
+  $('kManual').value = c.k.toFixed(2);
+}
+function openCalib() {
+  if (!app.gps.on) { toast('Start the GPS first (tab 2).'); return; }
+  $('calRpm').value = app.settings.calRpm || 3000;
+  $('modal').classList.remove('hidden');
+  simHook('calib');
+}
+function confirmCalib() {
+  const rpm = parseFloat($('calRpm').value);
+  const last = app.gps.last;
+  if (!(rpm > 300)) { toast('Enter a valid rpm.'); return; }
+  if (!last) { toast('No GPS speed yet.'); return; }
+  const v = recentAvg(app.gps.buf, last.t, 1.0) * 3.6;
+  if (v < 10) { toast('Speed too low for calibration (min. 10 km/h).'); return; }
+  app.calib = { k: rpm / v, rpm, kmh: v, at: Date.now(), manual: false };
+  app.settings.calRpm = rpm;
+  saveStore(); renderCalib();
+  $('modal').classList.add('hidden'); simHook('idle');
+  toast('Calibration saved.');
+}
+
+// ---------- run lists ----------
+function runLabel(r) { return '#' + r.id + ' ' + new Date(r.created).toLocaleTimeString() + (r.source === 'sim' ? ' (sim)' : '') + (r.chained ? ' (auto)' : ''); }
+function renderRuns() {
+  for (const type of ['accel', 'loss']) {
+    const list = app.runs.filter(r => r.type === type);
+    const box = $(type === 'accel' ? 'accelRuns' : 'lossRuns');
+    if (!list.length) { box.textContent = 'No runs yet.'; continue; }
+    let h = '<table class="runs"><tr><th>Run</th><th>Time [s]</th><th>Speed [km/h]</th>' + (type === 'accel' ? '<th>RPM</th>' : '') + '<th>Samples</th><th>Rate [Hz]</th><th></th></tr>';
+    for (const r of list) {
+      const s = r.summary;
+      h += '<tr><td>' + runLabel(r) + '</td><td>' + s.dur.toFixed(1) + '</td><td>' + (s.vMin * 3.6).toFixed(0) + '–' + (s.vMax * 3.6).toFixed(0) + '</td>' +
+        (type === 'accel' ? '<td>' + (r.calibK ? Math.round(r.calibK * s.vMin * 3.6) + '–' + Math.round(r.calibK * s.vMax * 3.6) : '–') + '</td>' : '') +
+        '<td>' + s.n + '</td><td>' + s.rate.toFixed(1) + '</td><td><button class="btn bad" data-del="' + r.id + '">Delete</button></td></tr>';
+    }
+    box.innerHTML = h + '</table>';
+  }
+  document.querySelectorAll('[data-del]').forEach(b => b.onclick = () => deleteRun(parseInt(b.dataset.del, 10)));
+  // result selectors
+  const sel = $('selAccel'), prev = sel.value;
+  const acc = app.runs.filter(r => r.type === 'accel');
+  sel.innerHTML = acc.length ? acc.map(r => '<option value="' + r.id + '">' + runLabel(r) + '</option>').join('') : '<option value="">– no acceleration runs –</option>';
+  if (acc.some(r => String(r.id) === prev)) sel.value = prev; else if (acc.length) sel.value = acc[acc.length - 1].id;
+  const loss = app.runs.filter(r => r.type === 'loss');
+  const checked = new Set([...document.querySelectorAll('#selLoss input:checked')].map(x => x.value));
+  const fresh = !document.querySelector('#selLoss input');
+  $('selLoss').innerHTML = loss.length ? loss.map(r => '<label class="chk"><input type="checkbox" value="' + r.id + '"' + (fresh || checked.has(String(r.id)) || !document.querySelector('#selLoss input[value="' + r.id + '"]') ? ' checked' : '') + '> ' + runLabel(r) + '</label>').join('') : '– none (road load will be estimated) –';
+}
+
+// ---------- results ----------
+function generate() {
+  readSettingsFromUI();
+  const accRun = app.runs.find(r => String(r.id) === $('selAccel').value);
+  if (!accRun) { toast('No acceleration run selected.'); return; }
+  const lossIds = new Set([...document.querySelectorAll('#selLoss input:checked')].map(x => parseInt(x.value, 10)));
+  const lossRuns = app.runs.filter(r => r.type === 'loss' && lossIds.has(r.id));
+  const k = accRun.calibK || (app.calib && app.calib.k);
+  const s = Object.assign({}, app.settings, { k });
+  let res;
+  try { res = Core.computeDyno(accRun.samples, lossRuns.map(r => r.samples), s); }
+  catch (e) { toast('Error: ' + e.message, 6000); return; }
+  res.accRun = accRun; res.lossRuns = lossRuns; res.settings = s;
+  // simulator truth for validation
+  res.truth = null;
+  if (accRun.source === 'sim') {
+    const sim = Core.createSimulator();
+    res.truth = res.curve.map(c => ({ rpm: c.rpm, P: sim.engPowerW(c.rpm) * sim.cfg.eta / (1 - s.extraLossPct / 100) }));
+  }
+  app.lastResult = res;
+  $('resBox').classList.remove('hidden');
+  drawChart($('chart'), res);
+  renderSummary(res);
+  $('btnPdf').disabled = false;
+}
+
+function niceStep(x) {
+  const p = Math.pow(10, Math.floor(Math.log10(x)));
+  for (const m of [1, 2, 2.5, 5, 10]) if (m * p >= x) return m * p;
+  return 10 * p;
+}
+function drawChart(cv, res, fixedW) {
+  const W = fixedW || cv.clientWidth || 800, H = Math.round(W * 0.56);
+  const dpr = fixedW ? 2 : (window.devicePixelRatio || 1);
+  cv.width = W * dpr; cv.height = H * dpr; if (!fixedW) cv.style.height = H + 'px';
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+  const L = 58, R = 58, T = 34, B = 46, pw = W - L - R, ph = H - T - B;
+  const c = res.curve;
+  const xMin = Math.floor(c[0].rpm / 500) * 500, xMax = Math.ceil(c[c.length - 1].rpm / 500) * 500;
+  const maxPS = Math.max(...c.map(p => p.P / Core.PS_W), ...(res.truth ? res.truth.map(p => p.P / Core.PS_W) : [0]));
+  const maxT = Math.max(...c.map(p => p.T));
+  const pStep = niceStep(maxPS * 1.1 / 5), tStep = niceStep(maxT * 1.1 / 5);
+  const pTop = pStep * 5, tTop = tStep * 5;
+  const X = r => L + (r - xMin) / (xMax - xMin) * pw;
+  const YP = p => T + ph - p / pTop * ph, YT = t => T + ph - t / tTop * ph;
+  g.font = '12px Arial'; g.lineWidth = 1;
+  // grid + axes
+  g.strokeStyle = '#e3e6ea'; g.fillStyle = '#444';
+  const xs = (xMax - xMin) > 4000 ? 1000 : 500;
+  g.textAlign = 'center';
+  for (let r = xMin; r <= xMax; r += xs) { g.beginPath(); g.moveTo(X(r), T); g.lineTo(X(r), T + ph); g.stroke(); g.fillText(String(r), X(r), T + ph + 16); }
+  for (let i = 0; i <= 5; i++) {
+    const y = T + ph - i / 5 * ph;
+    g.beginPath(); g.moveTo(L, y); g.lineTo(L + pw, y); g.stroke();
+    g.fillStyle = '#c0392b'; g.textAlign = 'right'; g.fillText(String(Math.round(pStep * i)), L - 6, y + 4);
+    g.fillStyle = '#1f5fbf'; g.textAlign = 'left'; g.fillText(String(Math.round(tStep * i)), L + pw + 6, y + 4);
+  }
+  g.fillStyle = '#444'; g.textAlign = 'center'; g.fillText('Engine speed [rpm]', L + pw / 2, H - 8);
+  g.save(); g.translate(14, T + ph / 2); g.rotate(-Math.PI / 2); g.fillStyle = '#c0392b'; g.fillText('Power [PS]', 0, 0); g.restore();
+  g.save(); g.translate(W - 12, T + ph / 2); g.rotate(Math.PI / 2); g.fillStyle = '#1f5fbf'; g.fillText('Torque [Nm]', 0, 0); g.restore();
+  g.strokeStyle = '#888'; g.strokeRect(L, T, pw, ph);
+  function line(pts, fx, fy, color, width, dash) {
+    g.strokeStyle = color; g.lineWidth = width; g.setLineDash(dash || []);
+    g.beginPath(); pts.forEach((p, i) => { const x = fx(p), y = fy(p); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke(); g.setLineDash([]);
+  }
+  if (res.truth) line(res.truth, p => X(p.rpm), p => YP(p.P / Core.PS_W), '#999', 1.5, [6, 4]);
+  line(c, p => X(p.rpm), p => YT(p.T), '#1f5fbf', 2.5);
+  line(c, p => X(p.rpm), p => YP(p.P / Core.PS_W), '#c0392b', 2.5);
+  // peak markers
+  const pk = res.peakP, tk = res.peakT;
+  g.fillStyle = '#c0392b'; g.beginPath(); g.arc(X(pk.rpm), YP(pk.P / Core.PS_W), 4, 0, 7); g.fill();
+  g.fillStyle = '#1f5fbf'; g.beginPath(); g.arc(X(tk.rpm), YT(tk.T), 4, 0, 7); g.fill();
+  // legend / title
+  g.font = 'bold 13px Arial'; g.textAlign = 'left';
+  g.fillStyle = '#c0392b'; g.fillText('Max ' + (pk.P / Core.PS_W).toFixed(1) + ' PS (' + (pk.P / 1000).toFixed(1) + ' kW) @ ' + Math.round(pk.rpm) + ' rpm', L + 4, 20);
+  g.fillStyle = '#1f5fbf'; g.fillText('Max ' + tk.T.toFixed(0) + ' Nm @ ' + Math.round(tk.rpm) + ' rpm', L + pw * 0.55, 20);
+  if (res.truth) { g.font = '11px Arial'; g.fillStyle = '#777'; g.fillText('dashed = simulator truth', L + 6, T + 14); }
+}
+function renderSummary(res) {
+  const s = res.settings, pk = res.peakP, tk = res.peakT;
+  $('resKv').innerHTML = [
+    ['Max power', (pk.P / Core.PS_W).toFixed(1) + ' PS / ' + (pk.P / 1000).toFixed(1) + ' kW @ ' + Math.round(pk.rpm)],
+    ['Max torque', tk.T.toFixed(0) + ' Nm @ ' + Math.round(tk.rpm)],
+    ['Correction', s.din ? 'DIN 70020, K = ' + res.K.toFixed(3) : 'none'],
+    ['Air density', res.rho.toFixed(3) + ' kg/m³'],
+    ['Sample rate', res.rate.toFixed(1) + ' Hz'],
+    ['Weight / rot. / gearbox loss', s.mass + ' kg / ' + s.rotPct + ' % / ' + s.extraLossPct + ' %']
+  ].map(x => '<div><b>' + x[0] + '</b><span style="font-size:15px">' + x[1] + '</span></div>').join('');
+  $('resWarn').innerHTML = res.warnings.map(w => '<div class="warnbox">' + w + '</div>').join('');
+  const li = res.lossInfo;
+  const fAt = v => li.A + li.B * v * v;
+  $('resModel').innerHTML = 'Road load model (' + (li.type === 'measured' ? 'measured from ' + res.lossRuns.length + ' coast-down run(s), ' + li.n + ' points, RMSE ' + li.rmse.toFixed(0) + ' N' : 'estimated from Cd·A ' + s.cdA + ' m², Crr ' + s.crr) +
+    '): F = ' + li.A.toFixed(0) + ' N + ' + li.B.toFixed(3) + ' × v² · loss at 50 / 100 / 150 km/h: ' +
+    [50, 100, 150].map(k => (fAt(k / 3.6) * k / 3.6 / Core.PS_W).toFixed(1)).join(' / ') + ' PS';
+  let h = '<table><tr><th>RPM</th><th>Power [PS]</th><th>Power [kW]</th><th>Torque [Nm]</th></tr>';
+  for (const r of res.table) h += '<tr><td>' + r.rpm + '</td><td>' + (r.P / Core.PS_W).toFixed(1) + '</td><td>' + (r.P / 1000).toFixed(1) + '</td><td>' + r.T.toFixed(0) + '</td></tr>';
+  $('resTable').innerHTML = h + '</table>';
+}
+function savePdf() {
+  const res = app.lastResult; if (!res) return;
+  const cv = document.createElement('canvas');
+  drawChart(cv, res, 900);
+  const s = res.settings;
+  let h = '<h2 style="margin:0">ECU-Perfect – Road Dyno (GPS)</h2>' +
+    '<p style="font-size:12px">' + new Date().toLocaleString() + ' · run ' + runLabel(res.accRun) +
+    ' · weight ' + s.mass + ' kg · ' + s.tempC + ' °C · ' + s.pHpa + ' hPa · ' + (s.din ? 'DIN 70020 (K = ' + res.K.toFixed(3) + ')' : 'no correction') +
+    ' · rot. mass ' + s.rotPct + ' % · gearbox loss ' + s.extraLossPct + ' % · k = ' + s.k.toFixed(2) + ' rpm/(km/h) · ' + res.rate.toFixed(1) + ' Hz</p>' +
+    '<img src="' + cv.toDataURL('image/png') + '">' +
+    '<p style="font-size:13px"><b>Max ' + (res.peakP.P / Core.PS_W).toFixed(1) + ' PS (' + (res.peakP.P / 1000).toFixed(1) + ' kW) @ ' + Math.round(res.peakP.rpm) + ' rpm · Max ' + res.peakT.T.toFixed(0) + ' Nm @ ' + Math.round(res.peakT.rpm) + ' rpm</b></p>' +
+    res.warnings.map(w => '<p style="font-size:11px">⚠ ' + w + '</p>').join('') +
+    '<p style="font-size:10px;color:#555">GPS-based estimate. The result depends on weight, road slope, wind and GPS quality; it does not replace a roller dyno.</p>' +
+    '<div class="pagebreak"></div><table><tr><th>RPM</th><th>Power [PS]</th><th>Power [kW]</th><th>Torque [Nm]</th></tr>' +
+    res.table.map(r => '<tr><td>' + r.rpm + '</td><td>' + (r.P / Core.PS_W).toFixed(1) + '</td><td>' + (r.P / 1000).toFixed(1) + '</td><td>' + r.T.toFixed(0) + '</td></tr>').join('') + '</table>';
+  $('printArea').innerHTML = h;
+  setTimeout(() => window.print(), 100);
+}
+function exportJson() {
+  const data = { format: 'ecup_roaddyno_raw', version: 1, exported: new Date().toISOString(), settings: app.settings, calib: app.calib, runs: app.runs };
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
+  a.download = 'roaddyno_' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.json';
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+function importJson(file) {
+  const fr = new FileReader();
+  fr.onload = () => {
+    try {
+      const d = JSON.parse(fr.result);
+      if (d.format !== 'ecup_roaddyno_raw' || !Array.isArray(d.runs)) throw new Error('not a road dyno file');
+      for (const r of d.runs) { r.id = app.nextRunId++; app.runs.push(r); }
+      if (d.calib && !app.calib) { app.calib = d.calib; saveStore(); renderCalib(); }
+      renderRuns(); toast('Imported ' + d.runs.length + ' run(s).');
+    } catch (e) { toast('Import failed: ' + e.message); }
+  };
+  fr.readAsText(file);
+}
+
+// ---------- periodic UI refresh ----------
+function refreshUI() {
+  const g = app.gps, last = g.last, st = gpsStats();
+  const ageS = last ? (performance.now() - last.recv) / 1000 : null;
+  let status = 'off', cls = 'bad';
+  if (g.on) {
+    if (g.err) { status = 'error: ' + g.err; cls = 'bad'; }
+    else if (!last) { status = g.noSpeed ? 'fix, no speed yet' : 'waiting for GPS…'; cls = 'warn'; }
+    else if (ageS > 3) { status = 'signal lost'; cls = 'bad'; }
+    else { status = (g.source === 'sim' ? 'SIM ' : '') + 'OK'; cls = 'ok'; }
+  }
+  const b = $('barStatus'); b.textContent = 'GPS: ' + status; b.className = 'pill ' + cls;
+  const kmh = last ? last.v * 3.6 : null, rpm = last ? rpmFromV(last.v) : null;
+  $('barSpeed').textContent = fmt(kmh, 1); $('barRpm').textContent = rpm ? Math.round(rpm) : '–'; $('barRate').textContent = st ? st.rate.toFixed(1) : '–';
+  $('gStatus').textContent = status; $('gSpeed').textContent = fmt(kmh, 1); $('gAcc').textContent = fmt(g.posAcc, 1);
+  $('gCount').textContent = g.count; $('gRate').textContent = st ? st.rate.toFixed(2) : '–';
+  $('gDt').textContent = st ? st.dtMean.toFixed(0) + ' / ' + st.dtStd.toFixed(0) : '–';
+  $('gArr').textContent = st ? st.arrStd.toFixed(0) : '–'; $('gAge').textContent = fmt(ageS, 1);
+  if (!$('modal').classList.contains('hidden') && last) $('calSpeed').textContent = (recentAvg(g.buf, last.t, 1.0) * 3.6).toFixed(1);
+  if ((app.phase === 'accel' || app.phase === 'loss') && app.rec && last) {
+    const el = app.rec.tStart !== null ? last.t - app.rec.tStart : 0;
+    $('ovBig').textContent = kmh.toFixed(0);
+    $('ovSub').textContent = 'km/h · ' + (rpm ? Math.round(rpm) + ' rpm · ' : '') + el.toFixed(1) + ' s' + (app.phase === 'loss' ? ' / ' + app.settings.lossMaxS + ' s' : '') + ' · ' + app.rec.run.samples.length + ' samples';
+  }
+}
+
+// ---------- wiring ----------
+function init() {
+  loadStore(); writeSettingsToUI(); renderCalib(); renderRuns();
+  for (const id of SETTING_IDS) $(id).addEventListener('change', () => { readSettingsFromUI(); writeSettingsToUI(); });
+  document.querySelectorAll('#tabs button').forEach(btn => btn.onclick = () => {
+    document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b === btn));
+    document.querySelectorAll('main section').forEach(s => s.classList.toggle('active', s.id === 'tab-' + btn.dataset.tab));
+    if (btn.dataset.tab === 'results' && app.lastResult) drawChart($('chart'), app.lastResult);
+  });
+  $('btnGpsStart').onclick = gpsStart;
+  $('btnGpsStop').onclick = gpsStop;
+  $('btnCalib').onclick = openCalib;
+  $('btnCalOk').onclick = confirmCalib;
+  $('btnCalCancel').onclick = () => { $('modal').classList.add('hidden'); simHook('idle'); };
+  $('calRpm').addEventListener('change', () => simHook('calib'));
+  $('btnKManual').onclick = () => {
+    const k = parseFloat($('kManual').value);
+    if (!(k > 0)) { toast('Enter a valid k.'); return; }
+    app.calib = { k, rpm: null, kmh: null, at: Date.now(), manual: true }; saveStore(); renderCalib(); toast('Manual calibration saved.');
+  };
+  $('btnAccelStart').onclick = () => { readSettingsFromUI(); if (!checkReady(true)) return; simHook('prepAccel'); countdown(() => beginRun('accel')); };
+  $('btnLossStart').onclick = () => { readSettingsFromUI(); if (!checkReady(false)) return; simHook('prepLoss'); countdown(() => beginRun('loss')); };
+  $('ovStop').onclick = stopPressed;
+  $('btnGen').onclick = generate;
+  $('btnPdf').onclick = savePdf;
+  $('btnExport').onclick = exportJson;
+  $('fileImport').onchange = e => { if (e.target.files[0]) importJson(e.target.files[0]); e.target.value = ''; };
+  window.addEventListener('resize', () => { if (app.lastResult && $('tab-results').classList.contains('active')) drawChart($('chart'), app.lastResult); });
+  $('envInfo').textContent = 'Secure context (HTTPS/localhost): ' + (window.isSecureContext ? 'yes' : 'NO – phone GPS will be blocked') +
+    ' · Geolocation: ' + ('geolocation' in navigator ? 'yes' : 'no') + ' · Screen wake lock: ' + ('wakeLock' in navigator ? 'yes' : 'no');
+  setInterval(refreshUI, 200);
+}
+init();
+</script>
+</body>
+</html>
