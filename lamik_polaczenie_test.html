@@ -38,6 +38,12 @@
   .modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:9}
   .modal .card{max-width:620px;width:92%}
   .nobrowser{font-size:20px;color:var(--err)}
+  #gauges{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-top:12px}
+  .gauge{background:#202535;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+  .gauge .gl{color:var(--mut);font-size:12px}
+  .gauge .gv{font-size:24px;font-weight:bold}
+  #liveTable table{width:100%;border-collapse:collapse;font-size:13px}
+  #liveTable td{border-bottom:1px solid var(--line);padding:2px 6px}
   @media (max-width:760px){.btns{grid-template-columns:1fr}.stat{grid-template-columns:1fr}}
 </style>
 </head>
@@ -72,6 +78,16 @@
   </div>
 
   <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <b id="tLiveTitle"></b>
+      <div class="row"><button class="s" id="bLiveT"></button><button class="s" id="bLiveC"></button></div>
+    </div>
+    <p class="mut" id="tLiveNote" style="font-size:13px;margin:6px 0 0"></p>
+    <div id="gauges"></div>
+    <details id="liveFull" style="margin-top:10px"><summary id="tLiveFull"></summary><div id="liveTable"></div></details>
+  </div>
+
+  <div class="card">
     <div class="row" style="justify-content:space-between;margin-bottom:8px">
       <b id="tLog"></b>
       <div class="row"><button class="s" id="bLogDl"></button><button class="s" id="bLogClr"></button><button class="s" id="bDisc"></button></div>
@@ -95,8 +111,14 @@
       <div class="row" style="margin-top:8px">
         <label><input type="checkbox" id="allPorts"> <span id="tAllPorts"></span></label>
         <label><input type="checkbox" id="demo"> <span id="tDemo"></span></label>
-        <button class="s" id="bLive"></button>
         <label><input type="checkbox" id="fullHex"> <span id="tFullHex"></span></label>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="s" id="bDiag"></button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <label id="tRawlbl"></label><input type="text" id="rawhex" placeholder="56 56" size="18">
+        <button class="s" id="bRaw"></button>
       </div>
       <p class="mut" id="tAdvNote" style="font-size:13px"></p>
     </details>
@@ -118,7 +140,7 @@
 // CS = sum of all sent bytes (command letters included) & 0xFF; response CS = sum of data & 0xFF.
 // This is NOT confirmed for Turbo Lamik - the page logs every byte so the protocol can be checked.
 // ---------------------------------------------------------------------------------------------
-const PAGE_VERSION = "lamik-web-test 0.2 (2026-11-29)";
+const PAGE_VERSION = "lamik-web-test 0.4 (2026-12-01)";
 
 const L = {
   title:["połączenie ze sterownikiem (test)","controller connection (test)"], lang:["Język","Language"],
@@ -137,7 +159,18 @@ const L = {
   baud:["Prędkość","Baud"], addr:["Adres startowy","Start address"], size:["Rozmiar","Size"],
   rm:["Odczyt","Read"], wm:["Zapis","Write"], only:["zapisuj tylko zmienione bloki 256 B","write only changed 256-byte blocks"],
   demo:["Tryb demo (bez sterownika – wirtualny sterownik w przeglądarce)","Demo mode (no controller - virtual controller in the browser)"],
-  live:["Test danych na żywo (LOG1 / LOG2)","Live data test (LOG1 / LOG2)"], fullHex:["pełne dane w protokole","full data in the log"],
+  probe:["Sonda odczytu (tylko odczyt)","Read probe (read-only)"],
+  probedone:["Sonda zakończona – protokół zapisany na dysku. Wyślij go.","Probe finished - log saved to disk. Send it."],
+  fullHex:["pełne dane w protokole","full data in the log"],
+  liveTitle:["Dane na żywo (log jazdy)","Live data (drive log)"],
+  liveNote:["Czytane z pliku ADX producenta. Uruchom na pracującym silniku. „Start” pokazuje wartości, „Nagrywaj CSV” zapisuje log do pliku (z surowymi ramkami).",
+            "Read from the vendor ADX file. Run it with the engine running. \"Start\" shows the values, \"Record CSV\" saves a log to a file (with raw frames)."],
+  liveFullLbl:["Pełna lista parametrów","Full parameter list"],
+  livestart:["Start","Start"], livestop:["Stop","Stop"], csvstart:["Nagrywaj CSV","Record CSV"], csvstop:["Zatrzymaj i zapisz CSV","Stop and save CSV"],
+  liveon:["Dane na żywo – {hz}/s","Live data - {hz}/s"], livelog:["Nagrywam: {n} próbek ({hz}/s)","Recording: {n} samples ({hz}/s)"],
+  liveno:["Brak ramek – czy silnik pracuje? (sam zapłon ON może nie wystarczyć)","No frames - is the engine running? (ignition ON alone may not be enough)"],
+  livefail:["Dane na żywo – błąd.","Live data - error."],
+  csvempty:["Brak próbek do zapisania.","No samples to save."], csvsaved:["Zapisano {n} próbek do pliku CSV.","Saved {n} samples to a CSV file."],
   advNote:["Zmieniaj te ustawienia tylko na prośbę osoby, która przysłała tę stronę.",
            "Change these settings only when asked by the person who sent you this page."],
   foot:["Strona działa w całości w Twojej przeglądarce – nic nie jest wysyłane do internetu.","The page runs entirely in your browser - nothing is sent to the internet."],
@@ -168,6 +201,13 @@ const L = {
   writefail:["Zapis przerwany z błędem. Kopia sprzed zapisu jest na dysku. Wyślij protokół.","Writing stopped with an error. The copy from before writing is on disk. Send the log."],
   livegot:["Dane na żywo: otrzymano {n} bajtów (szczegóły w protokole).","Live data: received {n} bytes (details in the log)."],
   demoOn:["TRYB DEMO – wirtualny sterownik","DEMO MODE - virtual controller"],
+  initing:["Inicjalizuję sterownik…","Initializing the controller…"],
+  diag:["Pełna diagnostyka (znajdź sposób odczytu)","Full diagnostic (find the read method)"],
+  diagrun:["Diagnostyka w toku…","Diagnostic running…"],
+  diagfound:["Diagnostyka: działa odczyt „{m}”. Protokół zapisany na dysku – wyślij go.","Diagnostic: read \"{m}\" works. Log saved to disk - send it."],
+  diagnone:["Diagnostyka: żadna znana komenda odczytu nie zwróciła danych. Protokół zapisany na dysku – wyślij go.","Diagnostic: no known read command returned data. Log saved to disk - send it."],
+  rawlbl:["Wyślij bajty (hex)","Send bytes (hex)"], rawsend:["Wyślij","Send"],
+  rawbad:["Wpisz bajty jako hex, np. 56 56","Enter bytes as hex, e.g. 56 56"],
 };
 let lang = (navigator.language || "pl").toLowerCase().startsWith("pl") ? "pl" : "en";
 const T = (k, o) => { let s = (L[k] || [k, k])[lang === "pl" ? 0 : 1]; for (const [a, b] of Object.entries(o || {})) s = s.split("{" + a + "}").join(b); return s; };
@@ -178,8 +218,12 @@ function applyLang(){
   const map = {tTitle:"title", tLang:"lang", tNoSerial:"noserial", tConn:"conn", tConnS:"connS", tRead:"read", tReadS:"readS",
     tWrite:"write", tWriteS:"writeS", tStConn:"stConn", tStPort:"stPort", tStVer:"stVer", tStFw:"stFw", tStFile:"stFile",
     tLog:"log", bLogDl:"logDl", bLogClr:"logClr", bDisc:"disc", tAdv:"adv", tBaud:"baud", tAddr:"addr", tSize:"size",
-    tRm:"rm", tWm:"wm", tOnly:"only", tAllPorts:"allPorts", tDemo:"demo", bLive:"live", tFullHex:"fullHex", tAdvNote:"advNote", tFoot:"foot"};
+    tRm:"rm", tWm:"wm", bDiag:"diag", tOnly:"only", tAllPorts:"allPorts", tDemo:"demo",
+    tRawlbl:"rawlbl", bRaw:"rawsend", tFullHex:"fullHex", tAdvNote:"advNote", tFoot:"foot",
+    tLiveTitle:"liveTitle", tLiveNote:"liveNote", tLiveFull:"liveFullLbl"};
   for (const [id, k] of Object.entries(map)) $(id).textContent = T(k);
+  $("bLiveT").textContent = T(liveOn ? "livestop" : "livestart");
+  $("bLiveC").textContent = T(liveLogging ? "csvstop" : "csvstart");
   document.title = "Turbo Lamik – " + T("title");
   setHint(); updateStatus();
 }
@@ -237,6 +281,14 @@ class SerialTransport {
     else log("RX", `nothing (expected ${n}, timeout ${timeout} ms)`);
     return out;
   }
+  async readAny(wait){       // everything that arrives within "wait" ms (for probing unknown replies)
+    const end = performance.now() + wait; let last = -1;
+    while (performance.now() < end){ await sleep(30); if (this.buf.length && this.buf.length === last) break; last = this.buf.length; }
+    const out = new Uint8Array(this.buf.splice(0, this.buf.length));
+    log("RX", out.length ? "" : `nothing within ${wait} ms`, out.length ? out : null); return out;
+  }
+  async sendQuiet(bytes){ await this.writer.write(bytes); }        // live logging: no per-frame log spam
+  async grab(ms){ await sleep(ms); return new Uint8Array(this.buf.splice(0, this.buf.length)); }
   info(){ const i = this.port.getInfo ? this.port.getInfo() : {};
     const v = i.usbVendorId, p = i.usbProductId;
     return v ? `USB VID 0x${v.toString(16).padStart(4, "0")} PID 0x${(p || 0).toString(16).padStart(4, "0")}` + (v === 0x0403 ? " (FTDI)" : "") : "?"; }
@@ -271,10 +323,19 @@ class DemoTransport {
         const d = this.mem.slice(a, a + n); out(d); out([sum8(d)]); continue; }
       if (r[0] === 0x57){ if (r.length < 4) return; const n = r[1] || 256, len = 4 + n + 1; if (r.length < len) return;
         const a = (r[2] << 8) | r[3]; this.mem.set(r.slice(4, 4 + n), a); r.splice(0, len); out([0x4F]); continue; }
-      if (r[0] === 0x4C && r.length >= 4){ r.splice(0, 4); const p = new Uint8Array(200); p[8] = 0x03; p[9] = 0x20; out(p); continue; }
+      if (r[0] === 0x4C && r.length >= 4){ const two = r[3] === 0x32; r.splice(0, 4);   // LOG1 / LOG2 -> two 100-byte frames
+        const p = new Uint8Array(200); for (let i = 0; i < 200; i++) p[i] = (i * 3) & 0xFF;
+        this.t = (this.t || 0) + 1; const rpm = two ? 0 : 800 + Math.round(200 * Math.sin(this.t / 5));
+        p[8] = rpm & 0xFF; p[9] = (rpm >> 8) & 0xFF;      // M0 off 8 = Engine RPM (16-bit LE)
+        p[11] = 103; p[105] = 1; p[112] = 130; p[114] = two ? 0 : 30;  // Gear=3, Program=1, OilTemp=90C, TPS=30%
+        out(p); continue; }
       r.shift();
     }
   }
+  async readAny(wait){ await sleep(5); const out = new Uint8Array(this.buf.splice(0, this.buf.length));
+    log("RX", out.length ? "" : `nothing within ${wait} ms`, out.length ? out : null); return out; }
+  async sendQuiet(bytes){ for (const x of bytes) this.rx.push(x); this.parse(); }
+  async grab(ms){ await sleep(Math.min(ms, 20)); return new Uint8Array(this.buf.splice(0, this.buf.length)); }
   async read(n, timeout){
     await new Promise(r => setTimeout(r, 5));
     const out = new Uint8Array(this.buf.splice(0, Math.min(n, this.buf.length)));
@@ -410,9 +471,31 @@ async function probe(t, demo){
   tr = null;
   return {err: "noresp"};
 }
-function found(v){
+// send a command and collect whatever comes back within "wait" ms (for unknown replies)
+async function cmdRaw(bytes, cs, wait){
+  tr.flush(); await tr.write(cs ? withCs(bytes) : new Uint8Array(bytes));
+  return await tr.readAny(wait || 600);
+}
+// describe a raw reply: empty / single status byte (O=ok, E=err, 00=reject) / data block
+function classify(r){
+  if (!r.length) return "no reply";
+  if (r.length === 1){ const b = r[0];
+    return `1 byte 0x${b.toString(16).padStart(2, "0")}` + (b === 0x4F ? " ('O' = OK)" : b === 0x45 ? " ('E' = error)" : b === 0 ? " (0x00 = reject / not this command)" : ""); }
+  return `${r.length} bytes (data), sum8 of first ${r.length - 1} = 0x${sum8(r.slice(0, -1)).toString(16).padStart(2, "0")}, last = 0x${r[r.length - 1].toString(16).padStart(2, "0")}`;
+}
+// "Initialize Emulation Hardware" equivalent: read-only queries so the log shows what the device reports
+async function initQueries(){
+  log("INFO", "init: read-only device queries (serial, bank state)");
+  for (const [name, bytes] of [["NS serial", [0x4E, 0x53]], ["BRR read/write bank", [0x42, 0x52, 0x52]],
+       ["BER emulation bank (volatile)", [0x42, 0x45, 0x52]], ["BES emulation bank (stored)", [0x42, 0x45, 0x53]]]){
+    const r = await cmdRaw(bytes, true, 500); log("INFO", `init ${name}: ${classify(r)}`); await sleep(120);
+  }
+}
+async function found(v){
   verInfo = v; connected = true; readMode = null;
   log("INFO", `version reply: x=${v[0]} y=${v[1]} id='${String.fromCharCode(v[2])}' (Ostrich style: 10/xx/'O')`);
+  setMsg(T("initing")); updateStatus();
+  try { await initQueries(); } catch (e){ log("WARN", "init: " + e.message); }
   setMsg(T("connected"), "ok"); setHint("h1"); updateStatus();
 }
 // auto = page start: only ports this page was already allowed to use, no port dialog
@@ -420,7 +503,7 @@ async function connect(auto){
   if (connected) await disconnect();
   logHeader();
   const demo = $("demo").checked;
-  if (demo){ setMsg(T("connecting")); const r = await probe(new DemoTransport(), true); if (r.v) found(r.v); return; }
+  if (demo){ setMsg(T("connecting")); const r = await probe(new DemoTransport(), true); if (r.v) await found(r.v); return; }
   if (!("serial" in navigator)){ setMsg(T("noserial"), "err"); return; }
   setMsg(T("detecting"));
   // 1) ports allowed before: try each one (like "Detect Hardware At Startup" in TunerPro)
@@ -429,7 +512,7 @@ async function connect(auto){
   let lastErr = null;
   for (const port of known){
     const r = await probe(new SerialTransport(port), false);
-    if (r.v) return found(r.v);
+    if (r.v) return await found(r.v);
     lastErr = r.err;
   }
   if (auto){ setMsg(known.length ? T("noresp") : "", known.length ? "err" : ""); return; }
@@ -440,11 +523,12 @@ async function connect(auto){
   } catch (e){ log("WARN", "requestPort: " + e.message); setMsg(T(lastErr === "busy" ? "busy" : "noport") + " " + T("tryall"), "err"); return; }
   if (known.includes(port)){ setMsg(T(lastErr === "busy" ? "busy" : "noresp"), "err"); return; }
   const r = await probe(new SerialTransport(port), false);
-  if (r.v) return found(r.v);
+  if (r.v) return await found(r.v);
   setMsg(T(r.err), "err"); updateStatus();
   download(`lamik_blad_polaczenia_${stamp()}_protokol.txt`, logText(), "text/plain");
 }
 async function disconnect(){
+  liveOn = false;
   if (tr){ log("INFO", "disconnect"); await tr.close(); }
   tr = null; connected = false; verInfo = null; updateStatus();
 }
@@ -510,13 +594,112 @@ async function doWrite(){
   } catch (e){ log("ERR", e.message); setMsg(T("writefail") + " " + e.message, "err"); }
   download(`lamik_zapis_${stamp()}_protokol.txt`, logText(), "text/plain");
 }
-async function liveTest(){
-  for (const cmd of ["LOG1", "LOG2"]){
-    tr.flush(); await tr.write(new TextEncoder().encode(cmd));
-    const d = await tr.read(200, 600);
-    log("INFO", `${cmd}: ${d.length} B` + (d.length >= 10 ? ` (bytes 8-9 as 16-bit BE = ${(d[8] << 8) | d[9]}, LE = ${d[8] | (d[9] << 8)})` : ""));
-    setMsg(T("livegot", {n: d.length}));
+// candidate READ commands from the public Moates protocol table; each reads a small block at address 0.
+// expect = total bytes back (data + 1 checksum byte). mode = which read path to use for the full read if it works.
+const READ_CANDIDATES = [
+  {name: "R n=16 @0000 (2-byte addr)", bytes: [0x52, 16, 0, 0], cs: true, expect: 17, mode: "R"},
+  {name: "R n=0 (=256) @0000", bytes: [0x52, 0, 0, 0], cs: true, expect: 257, mode: "R"},
+  {name: "ZR 1 block @0000", bytes: [0x5A, 0x52, 1, 0, 0], cs: true, expect: 257, mode: "ZR"},
+  {name: "R n=16 @000000 (3-byte addr)", bytes: [0x52, 16, 0, 0, 0], cs: true, expect: 17, mode: "R"},
+  {name: "r n=16 @0000 (legacy)", bytes: [0x72, 16, 0, 0], cs: true, expect: 17, mode: "R"},
+  {name: "R n=16 @0000 without checksum", bytes: [0x52, 16, 0, 0], cs: false, expect: 17, mode: "R"},
+];
+// a candidate "works" when it returns exactly the expected length and the trailing checksum matches the data
+function readWorks(cand, r){
+  if (r.length !== cand.expect) return false;
+  const data = r.slice(0, -1); return sum8(data) === r[r.length - 1];
+}
+// Full diagnostic: run all read candidates (plain), then try selecting bank 8 and run them again.
+// Finds, in one pass, which command the controller actually answers - so we don't have to guess.
+async function fullDiag(){
+  setMsg(T("diagrun")); log("INFO", "DIAGNOSTIC start");
+  await initQueries();
+  let hit = null;
+  const run = async label => {
+    for (const cand of READ_CANDIDATES){
+      log("INFO", `diag ${label}: ${cand.name}`);
+      const r = await cmdRaw(cand.bytes, cand.cs, 900);
+      log("INFO", `  -> ${classify(r)}`);
+      if (!hit && readWorks(cand, r)){ hit = cand; log("INFO", `  *** WORKS: ${cand.name} (read mode ${cand.mode})`); }
+      await sleep(120);
+    }
+  };
+  await run("plain");
+  if (!hit){
+    log("INFO", "diag: trying bank select (BR 8 / BE 8 = present whole memory) then reading again");
+    for (const [nm, b] of [["BR 8", [0x42, 0x52, 8]], ["BE 8", [0x42, 0x45, 8]]]){
+      const r = await cmdRaw(b, true, 500); log("INFO", `diag ${nm}: ${classify(r)}`); await sleep(120);
+    }
+    await run("after bank select");
   }
+  log("INFO", "DIAGNOSTIC end");
+  if (hit){ readMode = hit.mode; $("rmode").value = hit.mode;
+    setMsg(T("diagfound", {m: hit.name}), "ok"); setHint("h1"); }
+  else setMsg(T("diagnone"), "warn");
+  download(`lamik_diagnostyka_${stamp()}_protokol.txt`, logText(), "text/plain");
+}
+// manual raw send (advanced): type hex bytes, send as-is (no checksum added), log the reply
+async function rawSend(){
+  const txt = ($("rawhex").value || "").trim();
+  const bytes = txt.split(/[^0-9a-fA-F]+/).filter(Boolean).map(h => parseInt(h, 16));
+  if (!bytes.length || bytes.some(b => isNaN(b) || b > 255)){ setMsg(T("rawbad"), "err"); return; }
+  log("INFO", `raw send: ${bytes.length} byte(s)`);
+  const r = await cmdRaw(bytes, false, 900); log("INFO", `raw reply: ${classify(r)}`);
+}
+// --------------------------------------------------------------- LIVE DATA (telemetry), built from the vendor ADX
+// Each row: [label, srcFrame (1=after LOG1, 2=after LOG2), absOffset, bits, signed, littleEndian, formula].
+// Routing comes from the ADX macro: LOG1 -> [packet M0 | packet FAST], LOG2 -> [packet M0 | packet M1].
+const ADX_RAW = [["Program SW.",1,105,8,0,0,"X"],["Max RPM Limit",2,182,16,0,1,"X"],["Max RPM Auto Mode",2,178,16,0,1,"X"],["Min RPM Auto Mode",2,180,16,0,1,"X"],["Engine RPM",1,8,16,1,1,"X"],["Engine TQ (NM)",1,108,16,1,1,"X"],["Engine TQ (NM)",1,108,16,1,1,"X*0.7376"],["Engine CLT (C)",2,153,8,0,0,"X-40"],["Engine Pressure (Kpa)",1,110,16,0,1,"X"],["Linear Presure Sensor Bar",1,21,16,0,1,"X/100"],["Gearbox TQ (NM)",1,102,16,1,1,"X"],["Gearbox TQ (ft/lbs)",1,102,16,1,1,"X*0.7376"],["Wheele TQ (NM)",2,115,16,1,1,"X"],["TQ Cut 1 Flag",1,18,8,0,0,"X"],["TQ Cut 2 Flag",1,19,8,0,0,"X"],["Blip Status",1,69,8,0,0,"X"],["Torque Redyction %",1,66,8,1,0,"X/1.28"],["Blip Target Torgu (NM)",1,70,16,1,1,"X"],["Blip Targer %",1,72,8,0,0,"X/1.28"],["Input RPM",1,4,16,0,1,"X"],["Input ACCEL.",2,163,16,1,1,"X"],["Output RPM",1,6,16,0,1,"X"],["Output ACCEL.",2,165,16,1,1,"X"],["Speed Km/h",2,114,8,1,0,"X*2"],["Speed (mph)",2,114,8,1,0,"(X*2)*0.621371"],["Oil Temp (C)",1,112,8,1,0,"X-40"],["Oil Temp (F)",1,112,8,1,0,"(X-40)*1.8+32"],["Oil Voltage (V)",2,177,8,0,0,"X*0.02"],["TPS (%)",1,114,8,0,0,"X"],["TPS Automatic Mode (%)",2,161,8,0,0,"X"],["Kickdown",2,193,8,0,0,"X"],["OFF Automatic (s)",2,162,8,0,0,"X"],["DBW %",1,115,8,0,0,"X"],["Gear Target",1,10,8,0,0,"X-100"],["Gear",1,11,8,0,0,"X-100"],["Clutch X",1,47,8,0,0,"X"],["Clutch X Corect",1,49,8,0,0,"X"],["Clutch Y",1,48,8,0,0,"X"],["Clutch Y Corect",1,50,8,0,0,"X"],["Base Cor. Pres. Lockup",1,63,8,0,0,"X"],["Base Cor. Pres. Clutch",1,194,16,0,1,"X/16"],["Cor. Pres. Clouse Clutch",1,59,16,1,1,"X/16"],["Cor. Pres. Open Clutch",1,61,16,1,1,"X/16"],["Slipt Corection Close",1,2,16,1,1,"X/16"],["Slipt Corection Open",1,16,16,1,1,"X/16"],["Slipt Gear Clutch %",2,100,16,1,1,"X"],["Slipt Gear Clutch Flags",1,65,8,0,0,"X/100"],["Linear pres.",1,197,8,0,0,"X"],["Lockup Pres.",1,199,8,0,0,"X"],["Lockup Multipler",1,198,8,0,0,"X/1.28"],["Lockup I.",2,102,16,1,1,"X"],["Lockup Slipt %",2,104,8,0,0,"100-X"],["Time 1 Shift Time",1,140,16,0,1,"X/5"],["Time 2 Slipt Adaptation Time",1,142,16,0,1,"X/5"],["Time 3 Clutch Adaptation Time",1,144,16,0,1,"X/5"],["Batery Volt.",1,107,8,1,0,"X/10"],["Ignition Volt.",1,106,8,1,0,"X/10"],["Button UP ALL",1,14,8,0,0,"1-X"],["Button DOWN ALL",1,15,8,0,0,"1-X"],["Button Up1",2,147,8,0,0,"X"],["Button DOWN1",2,148,8,0,0,"X"],["Button UP2",2,149,8,0,0,"X"],["Button DOWN2",2,150,8,0,0,"X"],["Button UP Can",2,151,8,0,0,"X"],["Button DOWN Can",2,152,8,0,0,"X"],["SW1 MUX",2,174,8,0,0,"X"],["SW2 MUX",2,175,8,0,0,"X"],["SW3 Mux",2,176,8,0,0,"X"],["Parametric 1",2,195,8,0,0,"X"],["Parametric 2",2,196,8,0,0,"X"],["Parametric 3",2,197,8,0,0,"X"],["Parametric 4",2,198,8,0,0,"X"],["Foot brake",1,139,8,0,0,"X"],["T-Brake",2,194,8,0,0,"X"],["Virtual Clutch Position %",1,138,8,0,0,"100-(X/2.5)"],["Virtual Clutch Presure",2,167,8,0,0,"X"],["Virtual Clutch time",1,67,16,0,1,"X"],["%",1,196,8,0,0,"X"],["LoopCycle0",1,190,8,0,0,"X*10"],["LoopCycle1",1,191,8,0,0,"X*10"],["LoopCycle2",1,192,8,0,0,"X*10"],["LoopCycle3",1,193,8,0,0,"X"],["Log Time (s)",1,12,16,0,1,"X/1000"],["Sample number",1,0,16,0,1,"X"],["Cor. Temp Zal Clutch",1,100,8,0,0,"X- 100"],["Cor. Temp Open Clutch",1,101,8,0,0,"X-100"],["Debug 1",1,51,16,1,1,"X"],["Debug 2",1,53,16,1,1,"X"],["Debug 3",1,55,16,1,1,"X"],["Debug 4",1,57,16,1,1,"X"],["Can1 Frame Cunter",1,73,8,0,0,"X"],["Can2 Frame Cunter",1,74,8,0,0,"X"],["AWD activation Base",2,169,8,0,0,"X/2"],["AWD activation Actual",2,192,8,0,0,"X/2"],["AWD activation target",2,168,8,0,0,"X/2"],["AWD Current",2,184,8,0,0,"X/10"],["PWM1 DC OUT",2,170,8,0,0,"X/1.28"],["AWD Engine Speps",2,190,16,0,1,"X"],["Stering Angle",2,171,16,1,1,"X/10"],["Universal speed input 2",2,188,16,0,1,"X"],["Clutch 1-A Pres. Adaptation",2,105,8,1,0,"X/2-50"],["Clutch 2-B Pres. Adaptation",2,106,8,1,0,"X/2-50"],["Clutch 3-E Pres. Adaptation",2,107,8,1,0,"X/2-50"],["Clutch 4-C Pres. Adaptation",2,108,8,1,0,"X/2-50"],["Clutch 5-D Pres. Adaptation",2,109,8,1,0,"X/2-50"],["Adaptation Activation Parameter",2,110,8,1,0,"X"],["Clutch 1-A",1,157,8,0,0,"X"],["Clutch 2-B",1,158,8,0,0,"X"],["Clutch 3-E",1,159,8,0,0,"X"],["Clutch 4-C",1,160,8,0,0,"X"],["Clutch 5-D",1,161,8,0,0,"X"],["Clutch 6 Clutch Turbine",1,162,8,0,0,"X"],["Clutch 7",1,163,8,0,0,"X"],["MV(2)",1,164,8,0,0,"X"],["MV(3)",1,165,8,0,0,"X"],["MV(4)",1,166,8,0,0,"X"],["MV(5)",1,167,8,0,0,"X"],["Curent calculation1 (mA)",1,116,16,0,1,"X"],["Curent calculation2 (mA)",1,118,16,0,1,"X"],["Curent calculation3 (mA)",1,120,16,0,1,"X"],["Curent calculation4 (mA)",1,122,16,0,1,"X"],["Curent calculation5 (mA)",1,124,16,0,1,"X"],["Curent calculation6 (mA)",1,126,16,0,1,"X"],["Curent calculation7 (mA)",1,128,16,0,1,"X"],["Curent calculation8 (mA)",1,130,16,0,1,"X"],["Curent calculation9 (mA)",1,132,16,0,1,"X"],["Curent calculation10 (mA)",1,134,16,0,1,"X"],["Curent calculation11 (mA)",1,136,16,0,1,"X"],["Out current1 (mA)",1,168,16,0,1,"X"],["Out current2 (mA)",1,170,16,0,1,"X"],["Out current3 (mA)",1,172,16,0,1,"X"],["Out current4 (mA)",1,174,16,0,1,"X"],["Out current5 (mA)",1,176,16,0,1,"X"],["Out current6 (mA)",1,178,16,0,1,"X"],["Out current7 (mA)",1,180,16,0,1,"X"],["Out current8 (mA)",1,182,16,0,1,"X"],["Out current9 (mA)",1,184,16,0,1,"X"],["Out current10 (mA)",1,186,16,0,1,"X"],["Out current11 (mA)",1,188,16,0,1,"X"],["Out current1 Adaptation %",1,146,8,0,0,"X"],["Out current2 Adaptation %",1,147,8,0,0,"X"],["Out current3 Adaptation %",1,148,8,0,0,"X"],["Out current4 Adaptation %",1,149,8,0,0,"X"],["Out current5 Adaptation %",1,150,8,0,0,"X"],["Out current6 Adaptation %",1,151,8,0,0,"X"],["Out current7 Adaptation %",1,152,8,0,0,"X"],["Out current8 Adaptation %",1,153,8,0,0,"X"],["Out current9 Adaptation %",1,154,8,0,0,"X"],["Out current10 Adaptation %",1,155,8,0,0,"X"],["Out current11 Adaptation %",1,156,8,0,0,"X"],["Analog in1 (V)",2,117,8,0,0,"X*0.0196"],["Analog in2 (V)",2,118,8,0,0,"X*0.0196"],["Analog in3 (V)",2,119,8,0,0,"X*0.0196"],["Analog in4 (V)",2,120,8,0,0,"X*0.0196"],["Analog in5 (V)",2,121,8,0,0,"X*0.0196"],["Analog in6 (V)",2,122,8,0,0,"X*0.0196"],["Analog in7 (V)",2,123,8,0,0,"X*0.0196"],["Analog in8 (V)",2,124,8,0,0,"X*0.0196"],["Analog in9 (V)",2,125,8,0,0,"X*0.0196"],["Analog in10 (V)",2,126,8,0,0,"X*0.0196"],["Analog in11 (V)",2,127,8,0,0,"X*0.0196"],["Analog in12 (V)",2,128,8,0,0,"X*0.0196"],["AUX 1",2,129,8,0,0,"X"],["AUX 2",2,130,8,0,0,"X"],["AUX 3",2,131,8,0,0,"X"],["AUX 4",2,132,8,0,0,"X"],["AUX 5",2,133,8,0,0,"X"],["AUX 6",2,134,8,0,0,"X"],["AUX 7",2,135,8,0,0,"X"],["AUX 8",2,136,8,0,0,"X"],["AUX 9",2,137,8,0,0,"X"],["AUX 10",2,138,8,0,0,"X"],["AUX 11",2,139,8,0,0,"X"],["AUX 12",2,140,8,0,0,"X"],["Can TQ (NM)",2,141,16,1,1,"X"],["CAN TQ2 (NM)",2,143,16,1,1,"X"],["CAN TQ3 (NM)",2,145,16,1,1,"X"],["CAN Engine losses (NM)",2,159,16,1,1,"X"],["Selector comand",2,173,8,0,0,"X"],["Safe mode",2,111,8,1,0,"X"],["Error Code Active",2,112,16,1,1,"X"],["Error Code Historic",2,154,16,1,1,"X"],["Supplying the solenoid valves",2,158,8,1,0,"X/10"],["Ground differential voltage",2,156,16,1,1,"X/100"],["Automatic Mode",2,185,8,0,0,"X"],["Automatic Map Up",2,186,8,0,0,"X"],["Automatic Ma Down",2,187,8,0,0,"X"],["Lockup Map",1,104,8,0,0,"X"],["gear 3,8",1,11,8,0,0,"X-100"],["Gear -1 Ofset",1,11,8,0,0,"X-101"],["Upshift Mode",2,199,8,0,0,"X"],["EMPTY",1,127,8,0,0,"x"]];
+const compile = eq => /^[0-9Xx.+\-*/() ]+$/.test(eq) ? new Function("X", "return (" + eq.replace(/x/g, "X") + ")") : (X => X);
+const ADX = ADX_RAW.map(r => [r[0], r[1], r[2], r[3], r[4], r[5], compile(r[6])]);
+const KEY_GAUGES = ["Engine RPM", "TPS (%)", "Gear", "Program SW.", "Oil Temp (C)", "Engine CLT (C)", "Speed Km/h"];
+let liveOn = false, liveLogging = false, liveRows = [], liveCols = ADX.map(v => v[0]);
+function decodeFrames(f1, f2){
+  const out = {};
+  for (const [label, src, abs, bits, signed, le, f] of ADX){
+    const frame = src === 1 ? f1 : f2;
+    if (!frame || abs + (bits > 8 ? 1 : 0) >= frame.length){ out[label] = null; continue; }
+    let raw = bits > 8 ? (le ? frame[abs] | (frame[abs + 1] << 8) : (frame[abs] << 8) | frame[abs + 1]) : frame[abs];
+    if (signed && bits > 8 && raw >= 0x8000) raw -= 0x10000;   // 8-bit values here are offset-encoded, not two's complement
+    let val = f(raw); if (typeof val === "number" && !Number.isInteger(val)) val = Math.round(val * 100) / 100;
+    out[label] = val;
+  }
+  return out;
+}
+const toHex = b => Array.from(b).map(x => x.toString(16).padStart(2, "0")).join("");
+function renderGauges(d){
+  $("gauges").innerHTML = KEY_GAUGES.map(k => `<div class="gauge"><div class="gl">${esc(k)}</div><div class="gv">${d[k] == null ? "–" : d[k]}</div></div>`).join("");
+  if ($("liveFull").open) $("liveTable").innerHTML = "<table>" + ADX.map(v => `<tr><td>${esc(v[0])}</td><td style="text-align:right">${d[v[0]] == null ? "–" : d[v[0]]}</td></tr>`).join("") + "</table>";
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+async function liveLoop(){
+  let n = 0, t0 = performance.now();
+  while (liveOn && tr){
+    try {
+      await tr.sendQuiet(new Uint8Array([0x4C, 0x4F, 0x47, 0x31])); const f1 = await tr.grab(140);   // LOG1
+      await tr.sendQuiet(new Uint8Array([0x4C, 0x4F, 0x47, 0x32])); const f2 = await tr.grab(140);   // LOG2
+      if (!f1.length && !f2.length){ setMsg(T("liveno"), "warn"); await sleep(400); continue; }
+      const d = decodeFrames(f1, f2); renderGauges(d); n++;
+      if (liveLogging) liveRows.push([new Date().toISOString(), ...liveCols.map(c => d[c] == null ? "" : d[c]), toHex(f1), toHex(f2)]);
+      const hz = (n / ((performance.now() - t0) / 1000)).toFixed(1);
+      setMsg(T(liveLogging ? "livelog" : "liveon", {n: liveRows.length, hz}), "ok");
+    } catch (e){ log("ERR", "live: " + e.message); setMsg(T("livefail") + " " + e.message, "err"); break; }
+    await sleep(50);
+  }
+}
+async function liveToggle(){
+  if (liveOn){ liveOn = false; $("bLiveT").textContent = T("livestart"); return; }
+  if (!connected){ setMsg(T("notconn"), "err"); return; }
+  liveOn = true; $("bLiveT").textContent = T("livestop"); liveLoop();
+}
+function liveCsvToggle(){
+  if (!liveLogging){ liveLogging = true; liveRows = []; $("bLiveC").textContent = T("csvstop"); setMsg(T("livelog", {n: 0, hz: "0"}), "ok"); return; }
+  liveLogging = false; $("bLiveC").textContent = T("csvstart");
+  if (!liveRows.length){ setMsg(T("csvempty"), "warn"); return; }
+  const head = ["time_iso", ...liveCols, "frame_LOG1_hex", "frame_LOG2_hex"];
+  const csv = [head.join(";"), ...liveRows.map(r => r.join(";"))].join("\r\n");
+  download(`lamik_log_${stamp()}.csv`, "﻿" + csv, "text/csv");
+  setMsg(T("csvsaved", {n: liveRows.length}), "ok");
 }
 
 // ---------------------------------------------------------------- wiring
@@ -525,7 +708,10 @@ $("bConn").onclick = () => guarded(() => connect(false));
 $("bRead").onclick = () => guarded(doRead);
 $("bWrite").onclick = () => guarded(doWrite);
 $("bDisc").onclick = () => guarded(disconnect);
-$("bLive").onclick = () => { if (!connected) return setMsg(T("notconn"), "err"); guarded(liveTest); };
+$("bDiag").onclick = () => { if (!connected) return setMsg(T("notconn"), "err"); guarded(fullDiag); };
+$("bRaw").onclick = () => { if (!connected) return setMsg(T("notconn"), "err"); guarded(rawSend); };
+$("bLiveT").onclick = () => liveToggle();
+$("bLiveC").onclick = () => liveCsvToggle();
 $("bLogDl").onclick = () => download(`lamik_protokol_${stamp()}.txt`, logText(), "text/plain");
 $("bLogClr").onclick = () => { logLines.length = 0; $("log").innerHTML = ""; };
 $("demo").onchange = () => { if (connected) guarded(disconnect); updateStatus(); };
