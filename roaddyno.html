@@ -110,6 +110,7 @@
       <div><label for="gpsSource">Source</label>
         <select id="gpsSource">
           <option value="phone">Phone GPS (this device)</option>
+          <option value="dragy">Dragy Pro / DRG70 (Bluetooth LE)</option>
           <option value="sim">Simulator (test without a car)</option>
         </select></div>
       <div id="simRateBox"><label for="simRate">Simulator sample rate</label>
@@ -120,6 +121,7 @@
       <button class="btn sec" id="btnGpsStop">Stop GPS</button>
     </div>
     <div id="envInfo" class="hint" style="margin-top:6px"></div>
+    <div id="dragyHint" class="hint hidden" style="margin-top:6px">Dragy: turn the Dragy on, <b>close the official Dragy app</b> (the device accepts only one connection at a time), keep Bluetooth on. Press "Start / test GPS" and pick the DRG… device in the list. Works in Chrome on Android (not in Safari on iPhone). The protocol is not officially published by Dragy – it is based on an unofficial description and may change with a firmware update.</div>
   </div>
   <div class="card">
     <h2>GPS test – live</h2>
@@ -127,12 +129,21 @@
       <div><b>Status</b><span id="gStatus">off</span></div>
       <div><b>Speed [km/h]</b><span id="gSpeed">–</span></div>
       <div><b>Position accuracy [m]</b><span id="gAcc">–</span></div>
-      <div><b>Samples received</b><span id="gCount">0</span></div>
+      <div><b>Position updates / speed samples</b><span id="gCount">0</span></div>
       <div><b>Sample rate [Hz]</b><span id="gRate">–</span></div>
       <div><b>Timestamp interval mean / std [ms]</b><span id="gDt">–</span></div>
       <div><b>Arrival interval std [ms]</b><span id="gArr">–</span></div>
       <div><b>Last sample age [s]</b><span id="gAge">–</span></div>
+      <div><b>Satellites / fix</b><span id="gSats">–</span></div>
+      <div><b>Speed accuracy [km/h]</b><span id="gSAcc">–</span></div>
+      <div><b>Device battery [%]</b><span id="gBatt">–</span></div>
     </div>
+    <div id="gpsDiag" class="warnbox hidden"><b>Position accuracy is worse than 30 m – the phone is using Wi-Fi/cell location, not satellites, so there is no GPS speed.</b><br>
+    1. Go outdoors with a clear view of the sky and wait 30–60 s (first fix after a cold start can take longer).<br>
+    2. Android: Settings → Location → turn Location on (and "Google Location Accuracy" on).<br>
+    3. Android 12+: Settings → Apps → Chrome → Permissions → Location → "Allow only while using the app" and switch <b>"Use precise location"</b> ON. With approximate location the browser never gets satellite speed.<br>
+    4. Chrome: lock icon left of the address bar → Permissions → Location → Allow.<br>
+    5. Speed appears only while moving (standing still the phone often reports no speed).</div>
     <p class="hint">The phone usually delivers 1 sample per second. "Timestamp interval std" shows how regular the timestamps of the measurements are (lower = better); "arrival interval std" shows how irregular the delivery to the page is. With a phone the result is approximate – compare runs made with the same phone, car and road.<br>
     Speed is shown only when the phone reports a GPS speed (usually after a few seconds of driving; when standing still it may stay empty).</p>
   </div>
@@ -486,6 +497,7 @@ function writeSettingsToUI() {
     if (el.type === 'checkbox') el.checked = !!app.settings[id]; else el.value = app.settings[id];
   }
   $('simRateBox').classList.toggle('hidden', app.settings.gpsSource !== 'sim');
+  $('dragyHint').classList.toggle('hidden', app.settings.gpsSource !== 'dragy');
 }
 
 // ---------- small helpers ----------
@@ -533,6 +545,7 @@ function startPhoneGps() {
   app.gps.watchId = navigator.geolocation.watchPosition(p => {
     app.gps.err = null;
     app.gps.posAcc = p.coords.accuracy;
+    app.gps.posCount = (app.gps.posCount || 0) + 1;
     const v = p.coords.speed;
     if (v === null || v === undefined || isNaN(v)) { app.gps.noSpeed = true; return; }
     app.gps.noSpeed = false;
@@ -561,6 +574,111 @@ function startSimGps() {
   }, 10);
   return true;
 }
+// ---------- Dragy Pro / DRG70 over Bluetooth LE ----------
+// Based on the unofficial protocol notes of the open-source project "DragyDash"
+// (github.com/jremick/dragy-dash): service FD00, FD03 challenge/response,
+// FD02 = fragmented u-blox UBX NAV-PVT stream, FD04 = device status (byte 1 = battery %).
+const DRAGY = { service: 0xfd00, stream: 0xfd02, config: 0xfd03, status: 0xfd04 };
+const dragy = { device: null, buf: new Uint8Array(0), weekOffset: 0, lastITow: null, wantConnected: false, retries: 0 };
+
+function dragyFeed(chunk) {
+  // append and extract complete UBX frames (sync B5 62, class, id, len LE, payload, CK_A, CK_B)
+  const nb = new Uint8Array(dragy.buf.length + chunk.length);
+  nb.set(dragy.buf); nb.set(chunk, dragy.buf.length);
+  let b = nb, i = 0;
+  while (true) {
+    while (i + 1 < b.length && !(b[i] === 0xB5 && b[i + 1] === 0x62)) i++;
+    if (i + 6 > b.length) break;
+    const len = b[i + 4] | (b[i + 5] << 8);
+    const total = 6 + len + 2;
+    if (total > 1024) { i += 2; continue; }
+    if (i + total > b.length) break;
+    let ca = 0, cb = 0;
+    for (let k = i + 2; k < i + total - 2; k++) { ca = (ca + b[k]) & 0xff; cb = (cb + ca) & 0xff; }
+    if (ca === b[i + total - 2] && cb === b[i + total - 1]) {
+      if (b[i + 2] === 0x01 && b[i + 3] === 0x07 && len === 92) dragyNavPvt(new DataView(b.buffer, b.byteOffset + i + 6, len));
+      i += total;
+    } else i += 2;
+  }
+  dragy.buf = b.slice(Math.min(i, b.length));
+  if (dragy.buf.length > 8192) dragy.buf = dragy.buf.slice(-8192);
+}
+
+function dragyNavPvt(d) {
+  // UBX NAV-PVT payload offsets (u-blox interface description)
+  const iTOW = d.getUint32(0, true);       // ms, GPS time of week
+  const fixType = d.getUint8(20);          // 0 no fix, 2 = 2D, 3 = 3D
+  const numSV = d.getUint8(23);
+  const hAcc = d.getUint32(40, true);      // mm
+  const gSpeed = d.getInt32(60, true);     // mm/s
+  const sAcc = d.getUint32(68, true);      // mm/s
+  app.gps.sats = numSV; app.gps.fixType = fixType; app.gps.posAcc = hAcc / 1000; app.gps.sAcc = sAcc / 1000;
+  app.gps.posCount = (app.gps.posCount || 0) + 1;
+  // handle the weekly iTOW rollover (Sunday 00:00 GPS time)
+  if (dragy.lastITow !== null && iTOW < dragy.lastITow - 3600000) dragy.weekOffset += 604800;
+  dragy.lastITow = iTOW;
+  if (fixType < 2 || numSV === 0) { app.gps.noSpeed = true; return; }
+  app.gps.noSpeed = false;
+  emitSample({ t: iTOW / 1000 + dragy.weekOffset, v: Math.max(0, gSpeed / 1000), acc: sAcc / 1000 });
+}
+
+async function dragyConnectGatt() {
+  const server = await dragy.device.gatt.connect();
+  const svc = await server.getPrimaryService(DRAGY.service);
+  const stream = await svc.getCharacteristic(DRAGY.stream);
+  stream.addEventListener('characteristicvaluechanged', e => {
+    const v = e.target.value; dragyFeed(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
+  });
+  await stream.startNotifications();
+  try {
+    const st = await svc.getCharacteristic(DRAGY.status);
+    st.addEventListener('characteristicvaluechanged', e => {
+      const v = e.target.value; if (v.byteLength >= 2) { const p = v.getUint8(1); if (p <= 100) app.gps.battery = p; }
+    });
+    await st.startNotifications();
+  } catch (e) { /* status characteristic is optional */ }
+  // challenge/response: read 2 bytes a,b and write back [a, b, a^b, a&b] -> stream starts
+  const cfg = await svc.getCharacteristic(DRAGY.config);
+  const ch = await cfg.readValue();
+  if (ch.byteLength < 2) throw new Error('unexpected handshake data');
+  const a = ch.getUint8(0), b = ch.getUint8(1);
+  const resp = new Uint8Array([a, b, a ^ b, a & b]);
+  if (cfg.writeValueWithResponse) await cfg.writeValueWithResponse(resp); else await cfg.writeValue(resp);
+  app.gps.err = null; dragy.retries = 0;
+  toast('Dragy connected.');
+}
+
+function startDragyGps() {
+  if (!navigator.bluetooth) { toast('Web Bluetooth is not available – use Chrome on Android (or Chrome/Edge on PC).', 6000); return false; }
+  app.gps.err = 'connecting…';
+  dragy.buf = new Uint8Array(0); dragy.weekOffset = 0; dragy.lastITow = null; dragy.wantConnected = true; dragy.retries = 0;
+  navigator.bluetooth.requestDevice({
+    filters: [{ namePrefix: 'DRG' }, { namePrefix: 'dragy' }, { namePrefix: 'Dragy' }, { services: [DRAGY.service] }],
+    optionalServices: [DRAGY.service, 0x180a]
+  }).then(async device => {
+    dragy.device = device;
+    device.addEventListener('gattserverdisconnected', async () => {
+      if (!dragy.wantConnected) return;
+      app.gps.err = 'Dragy disconnected – reconnecting…';
+      while (dragy.wantConnected && dragy.retries < 5) {
+        dragy.retries++;
+        try { dragy.buf = new Uint8Array(0); await dragyConnectGatt(); return; } catch (e) { await new Promise(r => setTimeout(r, 1500)); }
+      }
+      if (dragy.wantConnected) app.gps.err = 'Dragy disconnected – press Start / test GPS';
+    });
+    await dragyConnectGatt();
+  }).catch(e => {
+    app.gps.err = (e && e.name === 'NotFoundError') ? 'no device selected' : 'Dragy: ' + (e && e.message ? e.message : e);
+  });
+  return true;
+}
+
+function stopDragyGps() {
+  dragy.wantConnected = false;
+  try { if (dragy.device && dragy.device.gatt.connected) dragy.device.gatt.disconnect(); } catch (e) { /* ignore */ }
+  dragy.device = null;
+}
+
 function simHook(what) {
   if (!app.sim || app.gps.source !== 'sim') return;
   if (what === 'prepAccel') app.sim.cruiseAtRpm(1500);
@@ -575,13 +693,15 @@ function gpsStart() {
   readSettingsFromUI();
   gpsStop();
   const src = app.settings.gpsSource;
-  app.gps.buf = []; app.gps.count = 0; app.gps.last = null; app.gps.err = null; app.gps.noSpeed = false; app.gps.posAcc = null;
-  const ok = src === 'sim' ? startSimGps() : startPhoneGps();
+  app.gps.buf = []; app.gps.count = 0; app.gps.last = null; app.gps.err = null; app.gps.noSpeed = false; app.gps.posAcc = null; app.gps.posCount = 0;
+  app.gps.sats = null; app.gps.fixType = null; app.gps.sAcc = null; app.gps.battery = null;
+  const ok = src === 'sim' ? startSimGps() : src === 'dragy' ? startDragyGps() : startPhoneGps();
   if (ok) { app.gps.on = true; app.gps.source = src; requestWake(); }
 }
 function gpsStop() {
   if (app.gps.watchId !== null) { navigator.geolocation.clearWatch(app.gps.watchId); app.gps.watchId = null; }
   if (app.gps.simTimer) { clearInterval(app.gps.simTimer); app.gps.simTimer = null; }
+  stopDragyGps();
   app.gps.on = false; app.gps.source = null; app.sim = null;
   releaseWake();
 }
@@ -884,16 +1004,25 @@ function refreshUI() {
   const ageS = last ? (performance.now() - last.recv) / 1000 : null;
   let status = 'off', cls = 'bad';
   if (g.on) {
-    if (g.err) { status = 'error: ' + g.err; cls = 'bad'; }
-    else if (!last) { status = g.noSpeed ? 'fix, no speed yet' : 'waiting for GPS…'; cls = 'warn'; }
+    if (g.err === 'connecting…') { status = 'connecting to Dragy…'; cls = 'warn'; }
+    else if (g.err) { status = 'error: ' + g.err; cls = 'bad'; }
+    else if (!last && g.source === 'dragy' && g.noSpeed) { status = 'Dragy connected, waiting for satellite fix (' + (g.sats || 0) + ' sats)'; cls = 'warn'; }
+    else if (!last && g.source === 'dragy') { status = 'Dragy: waiting for data…'; cls = 'warn'; }
+    else if (!last && g.source === 'phone' && g.noSpeed && g.posAcc > 30) { status = 'no satellite fix (accuracy ' + Math.round(g.posAcc) + ' m) – see hint'; cls = 'bad'; }
+    else if (!last) { status = g.noSpeed ? 'satellite fix, no speed yet (start driving)' : 'waiting for GPS…'; cls = 'warn'; }
     else if (ageS > 3) { status = 'signal lost'; cls = 'bad'; }
-    else { status = (g.source === 'sim' ? 'SIM ' : '') + 'OK'; cls = 'ok'; }
+    else { status = (g.source === 'sim' ? 'SIM ' : g.source === 'dragy' ? 'Dragy ' : '') + 'OK'; cls = 'ok'; }
   }
   const b = $('barStatus'); b.textContent = 'GPS: ' + status; b.className = 'pill ' + cls;
   const kmh = last ? last.v * 3.6 : null, rpm = last ? rpmFromV(last.v) : null;
   $('barSpeed').textContent = fmt(kmh, 1); $('barRpm').textContent = rpm ? Math.round(rpm) : '–'; $('barRate').textContent = st ? st.rate.toFixed(1) : '–';
   $('gStatus').textContent = status; $('gSpeed').textContent = fmt(kmh, 1); $('gAcc').textContent = fmt(g.posAcc, 1);
-  $('gCount').textContent = g.count; $('gRate').textContent = st ? st.rate.toFixed(2) : '–';
+  $('gCount').textContent = (g.posCount || 0) + ' / ' + g.count;
+  $('gpsDiag').classList.toggle('hidden', !(g.on && g.source === 'phone' && g.posAcc > 30));
+  const fixNames = { 0: 'no fix', 1: 'DR', 2: '2D', 3: '3D', 4: 'GNSS+DR', 5: 'time' };
+  $('gSats').textContent = g.sats !== null && g.sats !== undefined ? g.sats + ' / ' + (fixNames[g.fixType] || '–') : '–';
+  $('gSAcc').textContent = g.sAcc !== null && g.sAcc !== undefined ? (g.sAcc * 3.6).toFixed(2) : '–';
+  $('gBatt').textContent = g.battery !== null && g.battery !== undefined ? g.battery : '–'; $('gRate').textContent = st ? st.rate.toFixed(2) : '–';
   $('gDt').textContent = st ? st.dtMean.toFixed(0) + ' / ' + st.dtStd.toFixed(0) : '–';
   $('gArr').textContent = st ? st.arrStd.toFixed(0) : '–'; $('gAge').textContent = fmt(ageS, 1);
   if (!$('modal').classList.contains('hidden') && last) $('calSpeed').textContent = (recentAvg(g.buf, last.t, 1.0) * 3.6).toFixed(1);
@@ -933,7 +1062,7 @@ function init() {
   $('fileImport').onchange = e => { if (e.target.files[0]) importJson(e.target.files[0]); e.target.value = ''; };
   window.addEventListener('resize', () => { if (app.lastResult && $('tab-results').classList.contains('active')) drawChart($('chart'), app.lastResult); });
   $('envInfo').textContent = 'Secure context (HTTPS/localhost): ' + (window.isSecureContext ? 'yes' : 'NO – phone GPS will be blocked') +
-    ' · Geolocation: ' + ('geolocation' in navigator ? 'yes' : 'no') + ' · Screen wake lock: ' + ('wakeLock' in navigator ? 'yes' : 'no');
+    ' · Geolocation: ' + ('geolocation' in navigator ? 'yes' : 'no') + ' · Screen wake lock: ' + ('wakeLock' in navigator ? 'yes' : 'no') + ' · Web Bluetooth (Dragy): ' + (navigator.bluetooth ? 'yes' : 'no');
   setInterval(refreshUI, 200);
 }
 init();
