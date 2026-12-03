@@ -44,13 +44,16 @@ window.ECUP_APPS = [
     api: 'https://sportdisplay.ecu-perfect.pl/api/v1/op',
     meta: 'https://sportdisplay.ecu-perfect.pl/api/v1/meta'
   }
-  // STAGED, NOT ACTIVE: Road Dyno & Acceleration tile (id dyno, port 8014). Uncomment ONLY after dyno.ecu-perfect.pl is deployed and tested
-  // (DNS + server), otherwise the administrator gets a dead address. Starts as adminOnly (rule I).
-  // ,{
-  //   id: 'dyno', adminOnly: true,
-  //   name: { pl: 'Hamownia drogowa i przyspieszenia', en: 'Road Dyno & Acceleration' },
-  //   sub: { pl: 'Moc, moment i czasy z GPS (Dragy)', en: 'Power, torque and times from GPS (Dragy)' },
-  //   desc: { pl: 'Pomiar mocy na drodze i czasów przyspieszeń z GPS Dragy. Auta, pomiary, porównania, raport PDF.',
-  //           en: 'Road power measurement and acceleration times from the Dragy GPS. Cars, measurements, comparisons, PDF report.' },
-  //   url: 'https://dyno.ecu-perfect.pl/', api: 'https://dyno.ecu-perfect.pl/api/v1/op', meta: 'https://dyno.ecu-perfect.pl/api/v1/meta' }
+  // Road Dyno & Acceleration (id dyno, port 8014): tile enabled 2026-12-03 at Przemek's request (server package ready; the link works once
+  // dyno.ecu-perfect.pl is deployed). Starts as adminOnly (rule I).
+  ,{
+    id: 'dyno', adminOnly: true,
+    name: { pl: 'Hamownia drogowa i przyspieszenia', en: 'Road Dyno & Acceleration' },
+    sub: { pl: 'Moc, moment i czasy z GPS (Dragy)', en: 'Power, torque and times from GPS (Dragy)' },
+    desc: { pl: 'Pomiar mocy na drodze i czasów przyspieszeń z GPS Dragy. Auta, pomiary, porównania, raport PDF.',
+            en: 'Road power measurement and acceleration times from the Dragy GPS. Cars, measurements, comparisons, PDF report.' },
+    url: 'https://dyno.ecu-perfect.pl/',
+    api: 'https://dyno.ecu-perfect.pl/api/v1/op',
+    meta: 'https://dyno.ecu-perfect.pl/api/v1/meta'
+  }
 ];
