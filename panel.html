@@ -109,6 +109,13 @@
     <div id="tkList" style="margin-top:10px"></div>
   </div>
 
+  <div class="card hidden" id="setCard" style="margin-top:26px">
+    <h2 id="setTitle"></h2>
+    <div id="setText" class="small" style="margin-top:0"></div>
+    <div id="setList"></div>
+    <div id="setMsg" class="msg"></div>
+  </div>
+
   <div class="card" style="margin-top:26px">
     <h2 id="accTitle"></h2>
     <div id="pwBox" style="margin:4px 0 18px;padding-bottom:18px;border-bottom:1px solid var(--line)">
@@ -183,6 +190,9 @@
     $('appsTitle').textContent = tr('Aplikacje', 'Applications');
     $('tkTitle').textContent = tr('Moje zgłoszenia', 'My tickets');
     $('tkNew').textContent = tr('Zgłoś problem', 'Report a problem');
+    $('setTitle').textContent = tr('Ustawienia', 'Settings');
+    $('setText').textContent = tr('Ustawienia wspólne dla wszystkich aplikacji ECU-Perfect (np. format plików CSV).', 'Settings shared by all ECU-Perfect applications (e.g. the CSV file format).');
+    renderSettings();
     $('accTitle').textContent = tr('Konto', 'Account');
     $('pwTitle').textContent = tr('Zmiana hasła', 'Change password');
     $('oldPwLab').textContent = tr('Obecne hasło', 'Current password');
@@ -324,9 +334,56 @@
     loggedIn = !!session;
     $('authBox').className = session ? 'card hidden' : 'card';
     $('appBox').className = session ? '' : 'hidden';
-    if (session) { recordTerms(session.user.id); $('who').textContent = session.user.email; checkAdmin(); startTickets(); }
-    else { isAdmin = false; $('adminLink').className = 'hidden'; }
+    if (session) { recordTerms(session.user.id); $('who').textContent = session.user.email; checkAdmin(); startTickets(); loadSettings(); }
+    else { isAdmin = false; mySet = []; $('adminLink').className = 'hidden'; }
     buildTexts();
+  }
+
+  // ---------------- Settings: parameters the administrator allowed the user to change (attribute_defs.user_editable)
+  var mySet = [];
+  function setErr(e) {
+    var m = e && e.message ? e.message : '';
+    if (m.indexOf('delimiter_conflict') >= 0) return tr('Rozdzielacz kolumn i separator dziesiętny nie mogą być jednocześnie przecinkiem.', 'The column delimiter and the decimal separator cannot both be a comma.');
+    if (m.indexOf('bad_value') >= 0 || m.indexOf('not_editable') >= 0) return tr('Ta wartość jest niedozwolona.', 'This value is not allowed.');
+    return m || tr('Błąd', 'Error');
+  }
+  async function loadSettings() {
+    var r = await sb.rpc('my_settings');
+    mySet = r.error ? [] : (r.data || []);
+    renderSettings();
+  }
+  function renderSettings() {
+    var card = $('setCard'); if (!card) return;
+    var box = $('setList'); box.innerHTML = '';
+    card.className = mySet.length && loggedIn ? 'card' : 'card hidden';
+    mySet.forEach(function (a) {
+      var wrap = document.createElement('div'); wrap.style.cssText = 'margin-top:12px';
+      var lab = document.createElement('label'); lab.textContent = tr(a.title_pl || a.description, a.title_en || a.description); wrap.appendChild(lab);
+      var sel;
+      if (a.allowed_values) {
+        sel = document.createElement('select');
+        a.allowed_values.forEach(function (v) { var o = document.createElement('option'); o.value = v; o.textContent = v === '' ? tr('Automatycznie (wg języka)', 'Automatic (by language)') : v; sel.appendChild(o); });
+        sel.value = a.value;
+      } else { sel = document.createElement('input'); sel.value = a.value; }
+      wrap.appendChild(sel);
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'sm'; b.textContent = tr('Zapisz', 'Save'); b.style.marginLeft = '8px';
+      b.onclick = async function () {
+        var x = await sb.rpc('set_my_attribute', { p_attr: a.id, p_value: sel.value });
+        if (x.error) { say('setMsg', setErr(x.error), 'err'); return; }
+        say('setMsg', tr('Zapisano.', 'Saved.'), 'ok'); loadSettings();
+      };
+      wrap.appendChild(b);
+      if (a.is_custom) {
+        var rs = document.createElement('button'); rs.type = 'button'; rs.className = 'ghost sm'; rs.textContent = tr('Przywróć domyślne', 'Restore default'); rs.style.marginLeft = '6px';
+        rs.onclick = async function () {
+          var x = await sb.rpc('reset_my_attribute', { p_attr: a.id });
+          if (x.error) { say('setMsg', setErr(x.error), 'err'); return; }
+          say('setMsg', tr('Przywrócono domyślne.', 'Default restored.'), 'ok'); loadSettings();
+        };
+        wrap.appendChild(rs);
+      }
+      box.appendChild(wrap);
+    });
   }
 
   // ---------------- tickets ("Zgłoś problem"); link from an app: panel.html#ticket=gearbox,<project id>
