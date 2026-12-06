@@ -54,6 +54,7 @@
 </nav>
 <main>
 <h1>Panel administratora</h1>
+<div class="small" id="portalVer" style="margin:-6px 0 10px"></div>
 <div id="gate" class="card"><span id="gateMsg">Sprawdzanie dostępu…</span> <a href="panel.html" id="gateLink" class="hidden">Zaloguj się w panelu użytkownika</a></div>
 
 <section id="adm" class="hidden">
@@ -342,6 +343,7 @@
 <script>window.JSZip || document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"><\/script>');</script>
 <script src="supabase-config.js"></script>
 <script src="apps-config.js"></script>
+<script src="portal-version.js"></script>
 <script>
 (function () {
   var cfg = window.ECUP_SUPABASE;
@@ -1221,6 +1223,7 @@
 
   async function init() {
     var s = (await sb.auth.getSession()).data.session;
+    $('portalVer').textContent = 'Wersja portalu ECU-Perfect: ' + (window.ECUP_PORTAL ? ECUP_PORTAL.version + ' (zbudowano ' + new Date(ECUP_PORTAL.built).toLocaleString() + ')' : 'nieznana');
     if (!s) { $('gateMsg').textContent = 'Nie jesteś zalogowany.'; $('gateLink').className = ''; return; }
     var me = await sb.from('profiles').select('role').eq('id', s.user.id).single();
     if (me.error || !me.data || me.data.role !== 'admin') { $('gateMsg').textContent = 'Brak dostępu.'; return; }

@@ -95,7 +95,7 @@
 
 <section id="appBox" class="hidden">
   <div class="row" style="justify-content:space-between;margin-bottom:14px">
-    <span class="who"><span id="whoLab"></span> <b id="who"></b></span>
+    <span class="who"><span id="whoLab"></span> <b id="who"></b> <span id="portalVer" class="small hidden" style="margin-left:10px"></span></span>
     <button type="button" id="outBtn" class="ghost sm"></button>
   </div>
   <h2 id="appsTitle" style="font-size:1.1rem;margin:6px 0 12px"></h2>
@@ -158,6 +158,7 @@
 <script>window.supabase || document.write('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"><\/script>');</script>
 <script src="supabase-config.js"></script>
 <script src="apps-config.js"></script>
+<script src="portal-version.js"></script>
 <script src="ticket-widget.js"></script>
 <script>
 (function () {
@@ -336,6 +337,7 @@
     var r = await sb.rpc('is_admin');
     isAdmin = !r.error && !!r.data;
     $('adminLink').className = isAdmin ? '' : 'hidden';
+    var pv = $('portalVer'); pv.textContent = 'ECU-Perfect: ' + (window.ECUP_PORTAL ? ECUP_PORTAL.version : '?'); pv.className = isAdmin ? 'small' : 'small hidden';
     buildTiles();
   }
   function show(session) {
@@ -343,7 +345,7 @@
     $('authBox').className = session ? 'card hidden' : 'card';
     $('appBox').className = session ? '' : 'hidden';
     if (session) { recordTerms(session.user.id); $('who').textContent = session.user.email; checkAdmin(); startTickets(); loadSettings(); loadDownloads(); }
-    else { isAdmin = false; mySet = []; myDl = []; $('adminLink').className = 'hidden'; }
+    else { isAdmin = false; mySet = []; myDl = []; $('adminLink').className = 'hidden'; $('portalVer').className = 'small hidden'; }
     buildTexts();
   }
 
