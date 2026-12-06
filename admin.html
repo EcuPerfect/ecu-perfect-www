@@ -183,7 +183,7 @@
       <h2 style="margin:0 0 8px;font-size:1.05rem">Pobieranie – zasoby</h2>
       <p class="small">Pliki dla zalogowanych użytkowników (APK, programy, PDF). Zasób ma wiele wersji; „aktualna” to najnowsza aktywna. Użytkownik widzi tylko to, do czego ma dostęp wg reguł (klik w wiersz = szczegóły).</p>
       <div class="scroll"><table>
-        <thead><tr><th>Zasób</th><th>Slug</th><th>Sekcja</th><th>Typ</th><th>Aktywny</th><th>Aktualna</th><th>Wersji</th><th>Reguł</th><th>Pobrań</th><th></th></tr></thead>
+        <thead><tr><th>Zasób</th><th>Slug</th><th>Sekcja</th><th>Typ</th><th>Aplikacje</th><th>Aktywny</th><th>Aktualna</th><th>Wersji</th><th>Reguł</th><th>Pobrań</th><th></th></tr></thead>
         <tbody id="dlResBody"></tbody>
       </table></div>
       <details class="addbox" id="dlForm"><summary id="dlFormSum">Nowy zasób</summary>
@@ -200,9 +200,25 @@
         <div class="filters">
           <input id="dlDescPl" placeholder="opis PL" style="min-width:300px"><input id="dlDescEn" placeholder="opis EN" style="min-width:300px">
         </div>
+        <div class="filters">
+          <input id="dlApps" placeholder="aplikacje używające zasobu (po przecinku), np. tlgearbox" style="min-width:380px">
+        </div>
+        <div class="filters">
+          <textarea id="dlMeta" rows="3" style="width:100%" placeholder="metadane: jedna linia = klucz=wartość (lista po przecinku), np.&#10;tlgearbox.kind=xdf&#10;tlgearbox.firmware=10.77,10.78"></textarea>
+        </div>
+        <p class="small">Zasób z aplikacjami i bez reguł dostępu jest tylko dla aplikacji (backend) i dla administratora; użytkownik go nie widzi ani nie pobiera.</p>
         <div class="filters"><button type="button" class="sm" id="dlSaveRes">Zapisz zasób</button><button type="button" class="sm ghost" id="dlNewRes">Wyczyść formularz</button></div>
       </details>
       <div id="dlResMsg" class="msg"></div>
+      <details class="addbox"><summary>Klucze aplikacji (dostęp backendu aplikacji do jej zasobów)</summary>
+        <p class="small">Aplikacja na serwerze odpytuje katalog swoich zasobów z nagłówkami X-App i X-App-Key. Klucz jest generowany tutaj, pokazywany jeden raz, a w bazie zostaje tylko jego skrót.</p>
+        <div class="filters" style="margin-top:6px">
+          <input id="dlKeyApp" placeholder="nazwa aplikacji, np. tlgearbox" style="min-width:230px">
+          <button type="button" class="sm" id="dlKeyGen">Wygeneruj nowy klucz</button>
+        </div>
+        <div id="dlKeyShow" class="small" style="word-break:break-all;margin:6px 0"></div>
+        <div id="dlKeyList" class="small"></div>
+      </details>
     </div>
 
     <div class="card hidden" id="dlDetail" style="margin-top:18px;border-left:4px solid #f59e0b">
@@ -962,7 +978,7 @@
   var dlCur = null, dlEditId = null;
   function dlErr(e) {
     var m = e && e.message ? e.message : String(e || '');
-    var map = { version_code_lower: 'Kod wersji nie jest wyższy od istniejących (zaznacz „wymuś”, jeśli to zamierzone).', bad_attribute: 'Atrybut nie istnieje albo nie jest typu int.', user_not_found: 'Nie ma takiego konta.', not_found: 'Nie znaleziono.', forbidden: 'Brak uprawnień.', 'duplicate key': 'Taki slug / numer wersji już istnieje.', violates: 'Złe dane (slug: a-z, 0-9, myślnik; nazwy wymagane).' };
+    var map = { version_code_lower: 'Kod wersji nie jest wyższy od istniejących (zaznacz „wymuś”, jeśli to zamierzone).', bad_attribute: 'Atrybut nie istnieje albo nie jest typu int.', user_not_found: 'Nie ma takiego konta.', not_found: 'Nie znaleziono.', forbidden: 'Brak uprawnień.', 'duplicate key': 'Taki slug / numer wersji już istnieje.', violates: 'Złe dane (slug: a-z, 0-9, myślnik; nazwy wymagane).', bad_meta: 'Metadane: klucze w formie aplikacja.nazwa (a-z, 0-9, _, -, .), wartości tekstowe lub listy.', bad_apps: 'Nazwy aplikacji: a-z, 0-9, _, - (od 2 znaków), do 20.', bad_app: 'Nazwa aplikacji: a-z, 0-9, _, - (od 2 znaków).', bad_key: 'Zły klucz.' };
     for (var k in map) { if (m.indexOf(k) >= 0) return map[k]; }
     return m || 'Błąd';
   }
@@ -976,9 +992,21 @@
     $('dlActive').checked = r ? r.active : true; $('dlOlder').checked = r ? r.show_older : false;
     $('dlNamePl').value = r ? r.name_pl : ''; $('dlNameEn').value = r ? r.name_en : '';
     $('dlDescPl').value = r ? r.desc_pl : ''; $('dlDescEn').value = r ? r.desc_en : '';
+    $('dlApps').value = r && r.apps ? r.apps.join(', ') : ''; $('dlMeta').value = r && r.meta ? metaToText(r.meta) : '';
     $('dlFormSum').textContent = r ? 'Edycja zasobu: ' + r.slug : 'Nowy zasób';
     $('dlForm').open = !!r;
   }
+  function metaToText(m) { return Object.keys(m).sort().map(function (k) { return k + '=' + (Array.isArray(m[k]) ? m[k].join(',') : m[k]); }).join('\n'); }
+  function parseMeta(t) {
+    var o = {};
+    String(t).split('\n').forEach(function (line) {
+      line = line.trim(); var i = line.indexOf('='); if (!line || i < 1) return;
+      var k = line.slice(0, i).trim(), v = line.slice(i + 1).trim();
+      o[k] = v.indexOf(',') >= 0 ? v.split(',').map(function (x) { return x.trim(); }).filter(Boolean) : v;
+    });
+    return o;
+  }
+  function parseApps(t) { return String(t).split(',').map(function (x) { return x.trim().toLowerCase(); }).filter(Boolean); }
   var dlRes = [];
   async function loadDl() {
     var r = await sb.rpc('admin_dl_resources');
@@ -987,7 +1015,7 @@
     dlRes = r.data;
     r.data.forEach(function (x) {
       var row = document.createElement('tr');
-      td(row, x.name_pl); td(row, x.slug); td(row, x.section); td(row, DL_KINDS[x.kind] || x.kind); td(row, x.active ? 'tak' : 'NIE');
+      td(row, x.name_pl); td(row, x.slug); td(row, x.section); td(row, DL_KINDS[x.kind] || x.kind); td(row, (x.apps || []).join(', '), 'small'); td(row, x.active ? 'tak' : 'NIE');
       td(row, x.current || '—'); td(row, x.versions); td(row, x.rules); td(row, x.downloads);
       var c = document.createElement('td'); c.style.whiteSpace = 'nowrap';
       c.appendChild(btn('Szczegóły', '', function () { dlOpen(x); }));
@@ -995,12 +1023,28 @@
       row.appendChild(c); b.appendChild(row);
     });
     say('dlResMsg', r.data.length + ' zasobów.');
+    dlLoadKeys();
     if (dlCur) { var f = r.data.filter(function (x) { return x.id === dlCur.id; })[0]; if (f) dlOpen(f); }
+  }
+  async function dlLoadKeys() {
+    var r = await sb.rpc('admin_dl_app_keys');
+    $('dlKeyList').textContent = r.error ? '' : (r.data.length ? 'Aplikacje z kluczem: ' + r.data.map(function (k) { return k.app + ' (od ' + fmtDate(k.set_at) + ')'; }).join('; ') : 'Brak kluczy aplikacji.');
+  }
+  async function dlGenKey() {
+    var app = $('dlKeyApp').value.trim().toLowerCase();
+    if (!app) { say('dlResMsg', 'Podaj nazwę aplikacji.', true); return; }
+    if (($('dlKeyList').textContent || '').indexOf(app + ' (') >= 0 && !confirm('Aplikacja ' + app + ' ma już klucz. Nowy zastąpi dotychczasowy (stary przestanie działać). Kontynuować?')) return;
+    var a = new Uint8Array(24); crypto.getRandomValues(a);
+    var key = Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+    var x = await sb.rpc('admin_dl_set_app_key', { p_app: app, p_key: key });
+    if (x.error) { say('dlResMsg', dlErr(x.error), true); return; }
+    $('dlKeyShow').textContent = 'Klucz aplikacji ' + app + ' (zapisz go teraz, nie da się go odczytać ponownie): ' + key;
+    say('dlResMsg', 'Zapisano klucz aplikacji ' + app + '.'); dlLoadKeys();
   }
   async function dlSaveRes() {
     var x = await sb.rpc('admin_dl_upsert_resource', { p_id: dlEditId, p_slug: $('dlSlug').value, p_name_pl: $('dlNamePl').value, p_name_en: $('dlNameEn').value,
       p_desc_pl: $('dlDescPl').value, p_desc_en: $('dlDescEn').value, p_section: $('dlSection').value, p_kind: $('dlKind').value,
-      p_active: $('dlActive').checked, p_show_older: $('dlOlder').checked });
+      p_active: $('dlActive').checked, p_show_older: $('dlOlder').checked, p_meta: parseMeta($('dlMeta').value), p_apps: parseApps($('dlApps').value) });
     if (x.error) { say('dlResMsg', dlErr(x.error), true); return; }
     say('dlResMsg', 'Zapisano zasób.'); dlFillForm(null); $('dlForm').open = false; loadDl();
   }
@@ -1240,7 +1284,7 @@
     $('xAct').onclick = exportActivity; $('xUsr').onclick = exportUsers; $('xFil').onclick = exportFiles; $('xOrd').onclick = exportOrders;
     $('xAll').onclick = exportAll;
     $('flGo').onclick = showUserAttrs; $('adSave').onclick = saveDef;
-    $('dlSaveRes').onclick = dlSaveRes; $('dlNewRes').onclick = function () { dlFillForm(null); }; $('dlRuleAdd').onclick = dlAddRule; $('dlUpload').onclick = dlUpload; $('dlLogGo').onclick = dlLoadLog;
+    $('dlSaveRes').onclick = dlSaveRes; $('dlKeyGen').onclick = dlGenKey; $('dlNewRes').onclick = function () { dlFillForm(null); }; $('dlRuleAdd').onclick = dlAddRule; $('dlUpload').onclick = dlUpload; $('dlLogGo').onclick = dlLoadLog;
     $('ftGo').onclick = loadTickets; $('ftStatus').onchange = loadTickets; $('ftApp').onchange = loadTickets; $('ftUser').oninput = loadTickets; $('ftDoc').oninput = loadTickets;
     $('xTik').onclick = exportTickets;
     $('tHide').onclick = function () { $('tmodal').className = 'modal hidden'; loadTickets(); };
