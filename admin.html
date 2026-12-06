@@ -65,6 +65,7 @@
     <button type="button" class="tabBtn ghost" data-tab="ord" id="tabOrd">Zamówienia</button>
     <button type="button" class="tabBtn ghost" data-tab="tik" id="tabTik">Zgłoszenia</button>
     <button type="button" class="tabBtn ghost" data-tab="lim">Parametry</button>
+    <button type="button" class="tabBtn ghost" data-tab="dl">Pobieranie</button>
   </div>
   <div class="filters" style="margin-top:14px">
     <button type="button" class="sm ghost" id="xAll">Eksport wszystkich tabel (ZIP)</button>
@@ -176,6 +177,86 @@
   </div>
   </div>
 
+  <div id="tab_dl" class="hidden">
+    <div class="card" style="border-left:4px solid #3b82f6">
+      <h2 style="margin:0 0 8px;font-size:1.05rem">Pobieranie – zasoby</h2>
+      <p class="small">Pliki dla zalogowanych użytkowników (APK, programy, PDF). Zasób ma wiele wersji; „aktualna” to najnowsza aktywna. Użytkownik widzi tylko to, do czego ma dostęp wg reguł (klik w wiersz = szczegóły).</p>
+      <div class="scroll"><table>
+        <thead><tr><th>Zasób</th><th>Slug</th><th>Sekcja</th><th>Typ</th><th>Aktywny</th><th>Aktualna</th><th>Wersji</th><th>Reguł</th><th>Pobrań</th><th></th></tr></thead>
+        <tbody id="dlResBody"></tbody>
+      </table></div>
+      <details class="addbox" id="dlForm"><summary id="dlFormSum">Nowy zasób</summary>
+        <div class="filters" style="margin-top:10px">
+          <input id="dlSlug" placeholder="slug (a-z, 0-9, -), niezmienny" style="min-width:210px">
+          <select id="dlKind"><option value="android_apk">Android APK</option><option value="windows">Windows</option><option value="pdf">PDF</option><option value="other">Inny</option></select>
+          <input id="dlSection" placeholder="sekcja, np. DynoPerfect" style="min-width:180px">
+          <label class="small"><input type="checkbox" id="dlActive" checked> aktywny</label>
+          <label class="small"><input type="checkbox" id="dlOlder"> pokaż starsze wersje użytkownikowi</label>
+        </div>
+        <div class="filters">
+          <input id="dlNamePl" placeholder="nazwa PL" style="min-width:230px"><input id="dlNameEn" placeholder="nazwa EN" style="min-width:230px">
+        </div>
+        <div class="filters">
+          <input id="dlDescPl" placeholder="opis PL" style="min-width:300px"><input id="dlDescEn" placeholder="opis EN" style="min-width:300px">
+        </div>
+        <div class="filters"><button type="button" class="sm" id="dlSaveRes">Zapisz zasób</button><button type="button" class="sm ghost" id="dlNewRes">Wyczyść formularz</button></div>
+      </details>
+      <div id="dlResMsg" class="msg"></div>
+    </div>
+
+    <div class="card hidden" id="dlDetail" style="margin-top:18px;border-left:4px solid #f59e0b">
+      <h2 id="dlDetTitle" style="margin:0 0 8px;font-size:1.05rem"></h2>
+      <h3 style="margin:10px 0 6px;font-size:.95rem">Wersje</h3>
+      <div class="scroll"><table>
+        <thead><tr><th>Wersja</th><th>Kod</th><th>Data</th><th>Rozmiar</th><th>SHA-256</th><th>Plik</th><th>Pobrań</th><th>Aktywna</th><th></th></tr></thead>
+        <tbody id="dlVerBody"></tbody>
+      </table></div>
+      <details class="addbox" open><summary>Wgraj nową wersję</summary>
+        <div class="filters" style="margin-top:10px">
+          <input type="file" id="dlFile">
+          <input id="dlVer" placeholder="wersja, np. 1.0.261206" style="min-width:170px">
+          <input id="dlVerCode" placeholder="kod wersji (liczba, APK)" style="min-width:170px" inputmode="numeric">
+        </div>
+        <div class="filters">
+          <input id="dlChPl" placeholder="opis zmian PL" style="min-width:300px"><input id="dlChEn" placeholder="opis zmian EN" style="min-width:300px">
+        </div>
+        <div class="filters">
+          <label class="small"><input type="checkbox" id="dlVerActive"> udostępnij od razu (odznaczone = wgrana jako nieaktywna, do sprawdzenia)</label>
+          <label class="small"><input type="checkbox" id="dlForce"> wymuś mimo niższego kodu wersji</label>
+          <button type="button" class="sm" id="dlUpload">Wgraj</button>
+        </div>
+        <progress id="dlProg" max="100" value="0" class="hidden" style="width:320px"></progress>
+      </details>
+      <div id="dlVerMsg" class="msg"></div>
+
+      <h3 style="margin:16px 0 6px;font-size:.95rem">Kto ma dostęp (reguły)</h3>
+      <div class="scroll"><table>
+        <thead><tr><th>Reguła</th><th>Wartość</th><th></th></tr></thead>
+        <tbody id="dlRuleBody"></tbody>
+      </table></div>
+      <div class="filters" style="margin-top:8px">
+        <select id="dlRuleType"><option value="all">wszyscy zalogowani</option><option value="attribute">atrybut &gt; 0</option><option value="user">konto (e-mail)</option></select>
+        <input id="dlRuleVal" placeholder="atrybut (np. downloads.dynoperfect_test) albo e-mail" style="min-width:330px">
+        <button type="button" class="sm" id="dlRuleAdd">Dodaj dostęp</button>
+      </div>
+      <div id="dlRuleMsg" class="msg"></div>
+    </div>
+
+    <div class="card" style="margin-top:18px">
+      <h2 style="margin:0 0 8px;font-size:1.05rem">Rejestr pobrań</h2>
+      <div class="filters">
+        <input id="dlLogSlug" placeholder="slug zasobu (puste = wszystkie)" style="min-width:230px">
+        <input id="dlLogMail" placeholder="e-mail (fragment)" style="min-width:200px">
+        <button type="button" class="sm" id="dlLogGo">Pokaż</button>
+      </div>
+      <div class="scroll"><table>
+        <thead><tr><th>Kiedy</th><th>Konto</th><th>Zasób</th><th>Wersja</th><th>Reguła</th><th>Źródło</th><th>Przeglądarka / system</th></tr></thead>
+        <tbody id="dlLogBody"></tbody>
+      </table></div>
+      <div id="dlLogMsg" class="msg"></div>
+    </div>
+  </div>
+
   <div id="omodal" class="modal hidden"><div class="mbox">
     <h2 id="oTitle" style="margin:0 0 10px;font-size:1.15rem"></h2>
     <div id="oInfo"></div>
@@ -260,6 +341,7 @@
 <script src="vendor/jszip.min.js"></script>
 <script>window.JSZip || document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"><\/script>');</script>
 <script src="supabase-config.js"></script>
+<script src="apps-config.js"></script>
 <script>
 (function () {
   var cfg = window.ECUP_SUPABASE;
@@ -873,6 +955,145 @@
   function loadLimits() { loadDefs(); if (limUser) loadUserAttrs(); }
   $('limScope').addEventListener('change', function () { loadDefs(); if (limUser) loadUserAttrs(); });
 
+
+  // ---- downloads ("Pobieranie") ----
+  var dlCur = null, dlEditId = null;
+  function dlErr(e) {
+    var m = e && e.message ? e.message : String(e || '');
+    var map = { version_code_lower: 'Kod wersji nie jest wyższy od istniejących (zaznacz „wymuś”, jeśli to zamierzone).', bad_attribute: 'Atrybut nie istnieje albo nie jest typu int.', user_not_found: 'Nie ma takiego konta.', not_found: 'Nie znaleziono.', forbidden: 'Brak uprawnień.', 'duplicate key': 'Taki slug / numer wersji już istnieje.', violates: 'Złe dane (slug: a-z, 0-9, myślnik; nazwy wymagane).' };
+    for (var k in map) { if (m.indexOf(k) >= 0) return map[k]; }
+    return m || 'Błąd';
+  }
+  function dlApi() { return (window.ECUP_DL && ECUP_DL.api) || ''; }
+  async function dlToken() { var s = (await sb.auth.getSession()).data.session; return s ? s.access_token : ''; }
+  var DL_KINDS = { android_apk: 'Android APK', windows: 'Windows', pdf: 'PDF', other: 'Inny' };
+  function dlFillForm(r) {
+    dlEditId = r ? r.id : null;
+    $('dlSlug').value = r ? r.slug : ''; $('dlSlug').disabled = !!r;
+    $('dlKind').value = r ? r.kind : 'android_apk'; $('dlSection').value = r ? r.section : '';
+    $('dlActive').checked = r ? r.active : true; $('dlOlder').checked = r ? r.show_older : false;
+    $('dlNamePl').value = r ? r.name_pl : ''; $('dlNameEn').value = r ? r.name_en : '';
+    $('dlDescPl').value = r ? r.desc_pl : ''; $('dlDescEn').value = r ? r.desc_en : '';
+    $('dlFormSum').textContent = r ? 'Edycja zasobu: ' + r.slug : 'Nowy zasób';
+    $('dlForm').open = !!r;
+  }
+  var dlRes = [];
+  async function loadDl() {
+    var r = await sb.rpc('admin_dl_resources');
+    var b = $('dlResBody'); b.innerHTML = '';
+    if (r.error) { say('dlResMsg', dlErr(r.error), true); return; }
+    dlRes = r.data;
+    r.data.forEach(function (x) {
+      var row = document.createElement('tr');
+      td(row, x.name_pl); td(row, x.slug); td(row, x.section); td(row, DL_KINDS[x.kind] || x.kind); td(row, x.active ? 'tak' : 'NIE');
+      td(row, x.current || '—'); td(row, x.versions); td(row, x.rules); td(row, x.downloads);
+      var c = document.createElement('td'); c.style.whiteSpace = 'nowrap';
+      c.appendChild(btn('Szczegóły', '', function () { dlOpen(x); }));
+      var e = btn('Edytuj', 'ghost', function () { dlFillForm(x); $('dlForm').scrollIntoView({ block: 'center' }); }); e.style.marginLeft = '6px'; c.appendChild(e);
+      row.appendChild(c); b.appendChild(row);
+    });
+    say('dlResMsg', r.data.length + ' zasobów.');
+    if (dlCur) { var f = r.data.filter(function (x) { return x.id === dlCur.id; })[0]; if (f) dlOpen(f); }
+  }
+  async function dlSaveRes() {
+    var x = await sb.rpc('admin_dl_upsert_resource', { p_id: dlEditId, p_slug: $('dlSlug').value, p_name_pl: $('dlNamePl').value, p_name_en: $('dlNameEn').value,
+      p_desc_pl: $('dlDescPl').value, p_desc_en: $('dlDescEn').value, p_section: $('dlSection').value, p_kind: $('dlKind').value,
+      p_active: $('dlActive').checked, p_show_older: $('dlOlder').checked });
+    if (x.error) { say('dlResMsg', dlErr(x.error), true); return; }
+    say('dlResMsg', 'Zapisano zasób.'); dlFillForm(null); $('dlForm').open = false; loadDl();
+  }
+  async function dlOpen(x) {
+    dlCur = x; $('dlDetail').className = 'card'; $('dlDetTitle').textContent = x.name_pl + ' (' + x.slug + ')';
+    if (!$('dlVerActive').dataset.init) { $('dlVerActive').checked = false; $('dlVerActive').dataset.init = '1'; }
+    var v = await sb.rpc('admin_dl_versions', { p_resource: x.id });
+    var b = $('dlVerBody'); b.innerHTML = '';
+    if (v.error) { say('dlVerMsg', dlErr(v.error), true); return; }
+    v.data.forEach(function (a) {
+      var row = document.createElement('tr');
+      td(row, a.version); td(row, a.version_code == null ? '' : a.version_code); td(row, fmtDate(a.released_at)); td(row, fmtSize(a.size));
+      td(row, a.sha256.slice(0, 12) + '…', 'small'); td(row, a.file_name, 'small'); td(row, a.downloads);
+      var ca = document.createElement('td'); var chk = document.createElement('input'); chk.type = 'checkbox'; chk.checked = a.active;
+      chk.onchange = async function () {
+        var r = await sb.rpc('admin_dl_set_version_active', { p_version: a.id, p_active: chk.checked });
+        if (r.error) { say('dlVerMsg', dlErr(r.error), true); chk.checked = !chk.checked; return; }
+        say('dlVerMsg', 'Wersja ' + a.version + (chk.checked ? ' jest aktywna.' : ' jest nieaktywna.')); loadDl();
+      };
+      ca.appendChild(chk); row.appendChild(ca);
+      var cd = document.createElement('td');
+      cd.appendChild(btn('Usuń', 'ghost', async function () {
+        if (!confirm('Usunąć wersję ' + a.version + ' razem z plikiem? (zwykle wystarczy ją wyłączyć) Wpisy rejestru zostają.')) return;
+        var t = await dlToken();
+        var res = await fetch(dlApi() + '/api/v1/admin/delete_version', { method: 'POST', headers: { 'Authorization': 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify({ version: a.id }) });
+        if (!res.ok) { say('dlVerMsg', 'Nie udało się usunąć (' + res.status + ').', true); return; }
+        say('dlVerMsg', 'Usunięto wersję ' + a.version + '.'); loadDl();
+      }));
+      row.appendChild(cd); b.appendChild(row);
+    });
+    var rl = await sb.rpc('admin_dl_rules', { p_resource: x.id });
+    var rb = $('dlRuleBody'); rb.innerHTML = '';
+    if (rl.error) { say('dlRuleMsg', dlErr(rl.error), true); return; }
+    rl.data.forEach(function (r) {
+      var row = document.createElement('tr');
+      td(row, r.rule_type === 'all' ? 'wszyscy zalogowani' : r.rule_type === 'attribute' ? 'atrybut > 0' : 'konto');
+      td(row, r.attr_id || r.email || '');
+      var c = document.createElement('td');
+      c.appendChild(btn('Usuń', 'ghost', async function () {
+        var d = await sb.rpc('admin_dl_delete_rule', { p_rule: r.id });
+        if (d.error) { say('dlRuleMsg', dlErr(d.error), true); return; }
+        loadDl();
+      }));
+      row.appendChild(c); rb.appendChild(row);
+    });
+    say('dlRuleMsg', rl.data.length ? '' : 'Brak reguł: nikt oprócz administratora nie widzi tego zasobu.');
+  }
+  async function dlAddRule() {
+    if (!dlCur) return;
+    var t = $('dlRuleType').value, val = $('dlRuleVal').value.trim();
+    var x = await sb.rpc('admin_dl_add_rule', { p_resource: dlCur.id, p_type: t, p_attr: t === 'attribute' ? val.toLowerCase() : null, p_email: t === 'user' ? val : null });
+    if (x.error) { say('dlRuleMsg', dlErr(x.error), true); return; }
+    $('dlRuleVal').value = ''; loadDl();
+  }
+  async function dlUpload() {
+    if (!dlCur) return;
+    var f = $('dlFile').files[0];
+    if (!f) { say('dlVerMsg', 'Wybierz plik.', true); return; }
+    if (!$('dlVer').value.trim()) { say('dlVerMsg', 'Podaj numer wersji.', true); return; }
+    if (!dlApi()) { say('dlVerMsg', 'Brak adresu usługi pobierania (apps-config.js).', true); return; }
+    var t = await dlToken();
+    var xhr = new XMLHttpRequest();
+    xhr.open('POST', dlApi() + '/api/v1/admin/upload');
+    var H = { 'Authorization': 'Bearer ' + t, 'X-Resource': dlCur.id, 'X-File-Name': encodeURIComponent(f.name), 'X-Version': encodeURIComponent($('dlVer').value.trim()),
+      'X-Version-Code': encodeURIComponent($('dlVerCode').value.trim()), 'X-Changelog-Pl': encodeURIComponent($('dlChPl').value), 'X-Changelog-En': encodeURIComponent($('dlChEn').value),
+      'X-Active': $('dlVerActive').checked ? '1' : '0', 'X-Force': $('dlForce').checked ? '1' : '0' };
+    Object.keys(H).forEach(function (k) { xhr.setRequestHeader(k, H[k]); });
+    $('dlProg').className = ''; $('dlProg').value = 0; $('dlUpload').disabled = true; say('dlVerMsg', 'Wysyłanie…');
+    xhr.upload.onprogress = function (e) { if (e.lengthComputable) $('dlProg').value = Math.round(e.loaded * 100 / e.total); };
+    xhr.onload = function () {
+      $('dlUpload').disabled = false; $('dlProg').className = 'hidden';
+      var j = {}; try { j = JSON.parse(xhr.responseText); } catch (e) {}
+      if (xhr.status === 200 && j.ok) {
+        say('dlVerMsg', 'Wgrano. SHA-256: ' + j.data.sha256 + ($('dlVerActive').checked ? '' : ' (wersja nieaktywna: włącz ją w tabeli po sprawdzeniu)'));
+        $('dlFile').value = ''; $('dlVer').value = ''; $('dlVerCode').value = ''; $('dlChPl').value = ''; $('dlChEn').value = ''; $('dlForce').checked = false; loadDl();
+      } else {
+        var m = j.messages && j.messages[0] ? j.messages[0].pl : ('Błąd ' + xhr.status);
+        say('dlVerMsg', m, true);
+      }
+    };
+    xhr.onerror = function () { $('dlUpload').disabled = false; $('dlProg').className = 'hidden'; say('dlVerMsg', 'Brak połączenia z usługą pobierania.', true); };
+    xhr.send(f);
+  }
+  async function dlLoadLog() {
+    var r = await sb.rpc('admin_dl_log', { p_slug: $('dlLogSlug').value.trim() || null, p_email: $('dlLogMail').value.trim() || null, p_limit: 300 });
+    var b = $('dlLogBody'); b.innerHTML = '';
+    if (r.error) { say('dlLogMsg', dlErr(r.error), true); return; }
+    r.data.forEach(function (l) {
+      var row = document.createElement('tr');
+      td(row, fmtDate(l.at)); td(row, l.email || '(konto usunięte)'); td(row, l.slug); td(row, l.version); td(row, l.rule); td(row, l.source); td(row, l.user_agent, 'small');
+      b.appendChild(row);
+    });
+    say('dlLogMsg', r.data.length + ' wpisów (najnowsze 300).');
+  }
+
   // ---- tickets ----
   var TK_ST = { open: 'Otwarte', in_progress: 'W trakcie', waiting_user: 'Czeka na użytkownika', closed: 'Zamknięte' };
   var lastTickets = [], curTk = null, tkAppsFilled = false;
@@ -991,9 +1212,9 @@
     }), 'tikMsg');
   }
 
-  var loaders = { act: loadActivity, usr: loadUsers, fil: loadFiles, ord: loadOrders, tik: loadTickets, lim: loadLimits };
+  var loaders = { act: loadActivity, usr: loadUsers, fil: loadFiles, ord: loadOrders, tik: loadTickets, lim: loadLimits, dl: loadDl };
   function showTab(name) {
-    ['act', 'usr', 'fil', 'ord', 'tik', 'lim'].forEach(function (t) { $('tab_' + t).className = 'card' + (t === name ? '' : ' hidden'); });
+    ['act', 'usr', 'fil', 'ord', 'tik', 'lim', 'dl'].forEach(function (t) { $('tab_' + t).className = (t === 'lim' || t === 'dl' ? '' : 'card') + (t === name ? '' : (t === 'lim' || t === 'dl' ? 'hidden' : ' hidden')); });
     Array.prototype.forEach.call(document.querySelectorAll('.tabBtn'), function (b) { b.className = 'tabBtn' + (b.getAttribute('data-tab') === name ? '' : ' ghost'); });
     loaders[name]();
   }
@@ -1016,6 +1237,7 @@
     $('xAct').onclick = exportActivity; $('xUsr').onclick = exportUsers; $('xFil').onclick = exportFiles; $('xOrd').onclick = exportOrders;
     $('xAll').onclick = exportAll;
     $('flGo').onclick = showUserAttrs; $('adSave').onclick = saveDef;
+    $('dlSaveRes').onclick = dlSaveRes; $('dlNewRes').onclick = function () { dlFillForm(null); }; $('dlRuleAdd').onclick = dlAddRule; $('dlUpload').onclick = dlUpload; $('dlLogGo').onclick = dlLoadLog;
     $('ftGo').onclick = loadTickets; $('ftStatus').onchange = loadTickets; $('ftApp').onchange = loadTickets; $('ftUser').oninput = loadTickets; $('ftDoc').oninput = loadTickets;
     $('xTik').onclick = exportTickets;
     $('tHide').onclick = function () { $('tmodal').className = 'modal hidden'; loadTickets(); };

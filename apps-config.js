@@ -4,6 +4,8 @@
 // api  = address of the application's account API (number of the user's data, deletion with the account);
 //        empty = the application keeps no user data.
 // meta = public version address of the application (shown only to administrators under the tile; optional).
+// downloads service (panel card "Pobieranie" and the administrator upload): files live on the VPS, rules and the log in Supabase
+window.ECUP_DL = { api: 'https://downloads.ecu-perfect.pl' };
 window.ECUP_APPS = [
   {
     id: 'gearbox',

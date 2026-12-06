@@ -101,6 +101,12 @@
   <h2 id="appsTitle" style="font-size:1.1rem;margin:6px 0 12px"></h2>
   <div class="tiles" id="tiles"></div>
 
+  <div class="card hidden" id="dlCard" style="margin-top:26px">
+    <h2 id="dlTitle"></h2>
+    <div id="dlList"></div>
+    <div id="dlMsg" class="msg"></div>
+  </div>
+
   <div class="card" style="margin-top:26px">
     <div class="row" style="justify-content:space-between">
       <h2 id="tkTitle" style="margin:0"></h2>
@@ -190,6 +196,8 @@
     $('appsTitle').textContent = tr('Aplikacje', 'Applications');
     $('tkTitle').textContent = tr('Moje zgłoszenia', 'My tickets');
     $('tkNew').textContent = tr('Zgłoś problem', 'Report a problem');
+    $('dlTitle').textContent = tr('Pobieranie', 'Downloads');
+    renderDownloads();
     $('setTitle').textContent = tr('Ustawienia', 'Settings');
     $('setText').textContent = tr('Ustawienia wspólne dla wszystkich aplikacji ECU-Perfect (np. format plików CSV).', 'Settings shared by all ECU-Perfect applications (e.g. the CSV file format).');
     renderSettings();
@@ -334,9 +342,77 @@
     loggedIn = !!session;
     $('authBox').className = session ? 'card hidden' : 'card';
     $('appBox').className = session ? '' : 'hidden';
-    if (session) { recordTerms(session.user.id); $('who').textContent = session.user.email; checkAdmin(); startTickets(); loadSettings(); }
-    else { isAdmin = false; mySet = []; $('adminLink').className = 'hidden'; }
+    if (session) { recordTerms(session.user.id); $('who').textContent = session.user.email; checkAdmin(); startTickets(); loadSettings(); loadDownloads(); }
+    else { isAdmin = false; mySet = []; myDl = []; $('adminLink').className = 'hidden'; }
     buildTexts();
+  }
+
+  // ---------------- Downloads: files the account may download (rpc dl_list); the files themselves come from the downloads service
+  var myDl = [];
+  function fmtSize(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+  function fmtDate(x) { try { return new Date(x).toLocaleDateString(); } catch (e) { return ''; } }
+  async function loadDownloads() {
+    var r = await sb.rpc('dl_list');
+    myDl = r.error || !Array.isArray(r.data) ? [] : r.data;
+    renderDownloads();
+    var m = /[#&]download=([a-z0-9-]+)/.exec(location.hash || '');
+    if (m && $('dl_' + m[1])) { $('dl_' + m[1]).scrollIntoView({ block: 'center' }); $('dl_' + m[1]).style.outline = '2px solid var(--red, #e31e2d)'; }
+  }
+  function dlHelp(kind) {
+    if (kind === 'android_apk') return tr('Instalacja na Androidzie: po pobraniu Chrome może ostrzec przed plikiem – wybierz „Pobierz mimo to”. Przy pierwszej instalacji zezwól przeglądarce na „Instalowanie nieznanych aplikacji”. Play Protect może ostrzec – wybierz „Zainstaluj mimo to”.',
+      'Installing on Android: after the download Chrome may warn about the file – choose “Download anyway”. At the first installation allow the browser to “Install unknown apps”. Play Protect may warn – choose “Install anyway”.');
+    if (kind === 'windows') return tr('Windows może ostrzec (SmartScreen): kliknij „Więcej informacji”, potem „Uruchom mimo to”.', 'Windows may warn (SmartScreen): click “More info”, then “Run anyway”.');
+    return '';
+  }
+  async function dlGet(slug, versionId, btn) {
+    var sess = (await sb.auth.getSession()).data.session;
+    if (!sess || !window.ECUP_DL || !ECUP_DL.api) { say('dlMsg', tr('Pobieranie jest chwilowo niedostępne.', 'Downloads are temporarily unavailable.'), 'err'); return; }
+    btn.disabled = true; say('dlMsg', '');
+    try {
+      var res = await fetch(ECUP_DL.api + '/api/v1/issue', { method: 'POST', headers: { 'Authorization': 'Bearer ' + sess.access_token, 'Content-Type': 'application/json', 'X-Client': 'panel' }, body: JSON.stringify({ slug: slug, version: versionId || undefined }) });
+      var j = await res.json().catch(function () { return {}; });
+      if (res.status === 429) { say('dlMsg', tr('Za dużo pobrań – spróbuj za chwilę.', 'Too many downloads – try again shortly.'), 'err'); }
+      else if (!res.ok || !j.ok) { say('dlMsg', tr('Nie udało się rozpocząć pobierania. Spróbuj ponownie.', 'Could not start the download. Try again.'), 'err'); }
+      else { var a = document.createElement('a'); a.href = j.data.download_url; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); say('dlMsg', tr('Pobieranie rozpoczęte.', 'Download started.'), 'ok'); }
+    } catch (e) { say('dlMsg', tr('Brak połączenia z serwerem pobierania.', 'No connection to the download server.'), 'err'); }
+    btn.disabled = false;
+  }
+  function renderDownloads() {
+    var card = $('dlCard'); if (!card) return;
+    var box = $('dlList'); box.innerHTML = '';
+    card.className = myDl.length && loggedIn ? 'card' : 'card hidden';
+    var lastSection = null;
+    myDl.forEach(function (a) {
+      if (a.section !== lastSection) {
+        lastSection = a.section;
+        if (a.section) { var h = document.createElement('div'); h.style.cssText = 'font-weight:700;margin:16px 0 4px'; h.textContent = a.section; box.appendChild(h); }
+      }
+      var w = document.createElement('div'); w.id = 'dl_' + a.slug; w.style.cssText = 'margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:10px';
+      var t = document.createElement('div'); t.style.fontWeight = '700'; t.textContent = tr(a.name_pl, a.name_en); w.appendChild(t);
+      var d = tr(a.desc_pl, a.desc_en);
+      if (d) { var dd = document.createElement('div'); dd.className = 'small'; dd.textContent = d; w.appendChild(dd); }
+      var meta = document.createElement('div'); meta.className = 'small';
+      meta.textContent = tr('Wersja ', 'Version ') + a.version + ' · ' + fmtDate(a.released_at) + ' · ' + fmtSize(a.size); w.appendChild(meta);
+      var cl = tr(a.changelog_pl, a.changelog_en);
+      if (cl) { var c = document.createElement('div'); c.className = 'small'; c.textContent = cl; w.appendChild(c); }
+      var b = document.createElement('button'); b.type = 'button'; b.textContent = tr('Pobierz v', 'Download v') + a.version;
+      b.onclick = function () { dlGet(a.slug, null, b); }; w.appendChild(b);
+      var sh = document.createElement('div'); sh.className = 'small'; sh.style.cssText = 'font-size:.7rem;word-break:break-all;opacity:.7'; sh.textContent = 'SHA-256: ' + a.sha256; w.appendChild(sh);
+      var hp = dlHelp(a.kind);
+      if (hp) { var hh = document.createElement('div'); hh.className = 'small'; hh.style.marginTop = '6px'; hh.textContent = hp; w.appendChild(hh); }
+      if (a.older && a.older.length) {
+        var det = document.createElement('details'); det.style.marginTop = '6px';
+        var sm = document.createElement('summary'); sm.className = 'small'; sm.textContent = tr('Starsze wersje', 'Older versions'); det.appendChild(sm);
+        a.older.forEach(function (o) {
+          var row = document.createElement('div'); row.className = 'small'; row.style.marginTop = '4px';
+          row.appendChild(document.createTextNode(o.version + ' · ' + fmtDate(o.released_at) + ' · ' + fmtSize(o.size) + ' '));
+          var ob = document.createElement('button'); ob.type = 'button'; ob.className = 'ghost sm'; ob.textContent = tr('Pobierz', 'Download');
+          ob.onclick = function () { dlGet(a.slug, o.version_id, ob); }; row.appendChild(ob); det.appendChild(row);
+        });
+        w.appendChild(det);
+      }
+      box.appendChild(w);
+    });
   }
 
   // ---------------- Settings: parameters the administrator allowed the user to change (attribute_defs.user_editable)
