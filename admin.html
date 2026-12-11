@@ -67,6 +67,7 @@
     <button type="button" class="tabBtn ghost" data-tab="tik" id="tabTik">Zgłoszenia</button>
     <button type="button" class="tabBtn ghost" data-tab="lim">Parametry</button>
     <button type="button" class="tabBtn ghost" data-tab="dl">Pobieranie</button>
+    <button type="button" class="tabBtn ghost" data-tab="tok">Tokeny</button>
   </div>
   <div class="filters" style="margin-top:14px">
     <button type="button" class="sm ghost" id="xAll">Eksport wszystkich tabel (ZIP)</button>
@@ -296,6 +297,44 @@
     </div>
     <div id="oMsg" class="msg"></div>
   </div></div>
+
+  <div id="tab_tok" class="card hidden">
+    <p class="small">Token daje wybranej aplikacji i poziomowi dostęp do odczytu (lub akcji) przez API aplikacji, np. dla analizy przez AI. Portal tylko wydaje i sprawdza tokeny; co dany poziom oznacza i na co pozwala, ustala i pilnuje aplikacja. Pełny token pokazuje się jeden raz po utworzeniu, w bazie zostaje tylko jego skrót. Zalecany jeden poziom na token (łatwiej odwołać).</p>
+    <details class="addbox" open><summary>Nowy token</summary>
+      <div class="filters" style="margin-top:10px">
+        <input id="tkName" placeholder="nazwa, np. Claude – analiza 75%" style="min-width:260px" maxlength="120">
+        <input id="tkApp" list="tkApps" placeholder="aplikacja, np. gearbox" style="min-width:170px" autocomplete="off">
+        <datalist id="tkApps"><option value="gearbox"><option value="tlgearbox"><option value="mappack"><option value="migrate"><option value="sportdisplay"><option value="dyno"><option value="downloads"></datalist>
+        <select id="tkLevel"></select>
+        <label class="small">ważny do (puste = bez końca) <input type="date" id="tkExp"></label>
+        <button type="button" class="sm" id="tkCreate">Utwórz token</button>
+      </div>
+      <div id="tkShow" class="small" style="word-break:break-all;margin:8px 0"></div>
+    </details>
+    <div id="tkMsg" class="msg"></div>
+    <div class="scroll"><table>
+      <thead><tr><th>Nazwa</th><th>Aplikacja</th><th>Poziom</th><th>Token</th><th>Utworzony</th><th>Ważny do</th><th>Ostatnie użycie</th><th>Stan</th><th></th></tr></thead>
+      <tbody id="tkBody"></tbody>
+    </table></div>
+    <details class="addbox" style="margin-top:14px"><summary>Poziomy (słownik wspólny dla wszystkich aplikacji)</summary>
+      <div class="scroll"><table>
+        <thead><tr><th>Kod</th><th>Nazwa</th><th>Opis</th><th>Tokenów</th><th></th></tr></thead>
+        <tbody id="tlBody"></tbody>
+      </table></div>
+      <div class="filters" style="margin-top:8px">
+        <input id="tlCode" placeholder="kod, np. repair" style="min-width:140px"><input id="tlNm" placeholder="nazwa" style="min-width:160px"><input id="tlDesc" placeholder="opis" style="min-width:320px">
+        <button type="button" class="sm" id="tlSave">Zapisz poziom</button>
+      </div>
+      <div id="tlMsg" class="msg"></div>
+    </details>
+    <details class="addbox" style="margin-top:14px"><summary>Log użycia tokenów</summary>
+      <div class="filters" style="margin-top:8px"><button type="button" class="sm" id="taGo">Odśwież</button></div>
+      <div class="scroll"><table>
+        <thead><tr><th>Czas</th><th>Aplikacja</th><th>Token</th><th>Poziom</th><th>Akcja</th><th>Wynik</th></tr></thead>
+        <tbody id="taBody"></tbody>
+      </table></div>
+    </details>
+  </div>
 
   <div id="tab_act" class="card">
     <div class="filters">
@@ -1258,9 +1297,82 @@
     }), 'tikMsg');
   }
 
-  var loaders = { act: loadActivity, usr: loadUsers, fil: loadFiles, ord: loadOrders, tik: loadTickets, lim: loadLimits, dl: loadDl };
+  // ---- Tokeny API
+  var TK_ERR = { bad_name: 'Podaj nazwę.', bad_app: 'Nieprawidłowa nazwa aplikacji.', bad_level: 'Wybierz poziom.', bad_expiry: 'Data ważności musi być w przyszłości.', level_in_use: 'Poziom jest używany przez tokeny.', bad_code: 'Kod: małe litery, cyfry, - i _ (2–31 znaków).', forbidden: 'Brak uprawnień.' };
+  function tkErr(e) { return TK_ERR[e && e.message] || (e && e.message) || 'Błąd.'; }
+  async function loadTokens() {
+    var lv = await sb.rpc('admin_token_levels');
+    if (lv.error) { say('tkMsg', tkErr(lv.error), true); return; }
+    var sel = $('tkLevel'), keep = sel.value; sel.innerHTML = '';
+    lv.data.forEach(function (l) { var o = document.createElement('option'); o.value = l.code; o.textContent = l.code + ' – ' + l.name; sel.appendChild(o); });
+    if (keep) sel.value = keep;
+    var lb = $('tlBody'); lb.innerHTML = '';
+    lv.data.forEach(function (l) {
+      var row = document.createElement('tr'); td(row, l.code); td(row, l.name); td(row, l.description, 'small'); td(row, l.tokens);
+      var c = document.createElement('td');
+      c.appendChild(btn('Edytuj', 'ghost', function () { $('tlCode').value = l.code; $('tlNm').value = l.name; $('tlDesc').value = l.description; }));
+      var d = btn('Usuń', 'ghost', async function () {
+        if (!confirm('Usunąć poziom ' + l.code + '?')) return;
+        var r = await sb.rpc('admin_token_level_delete', { p_code: l.code });
+        if (r.error) { say('tlMsg', tkErr(r.error), true); return; }
+        say('tlMsg', 'Usunięto poziom.'); loadTokens();
+      }); d.style.marginLeft = '6px'; c.appendChild(d); row.appendChild(c); lb.appendChild(row);
+    });
+    var r = await sb.rpc('admin_tokens');
+    if (r.error) { say('tkMsg', tkErr(r.error), true); return; }
+    var b = $('tkBody'); b.innerHTML = '';
+    var now = Date.now();
+    r.data.forEach(function (t) {
+      var st = t.revoked_at ? 'odwołany' : (t.expires_at && new Date(t.expires_at).getTime() <= now ? 'wygasł' : 'aktywny');
+      var row = document.createElement('tr');
+      td(row, t.name); td(row, t.app); td(row, t.level); td(row, t.prefix + '…', 'small'); td(row, fmtDate(t.created_at));
+      td(row, t.expires_at ? fmtDate(t.expires_at) : 'bez końca'); td(row, t.last_used_at ? fmtDate(t.last_used_at) : '—'); td(row, st);
+      var c = document.createElement('td');
+      if (st === 'aktywny') c.appendChild(btn('Odwołaj', 'ghost', async function () {
+        if (!confirm('Odwołać token „' + t.name + '”? Przestanie działać natychmiast.')) return;
+        var x = await sb.rpc('admin_token_revoke', { p_id: t.id });
+        if (x.error) { say('tkMsg', tkErr(x.error), true); return; }
+        say('tkMsg', 'Token odwołany.'); loadTokens();
+      }));
+      row.appendChild(c); b.appendChild(row);
+    });
+    say('tkMsg', r.data.length + ' tokenów.');
+  }
+  async function createToken() {
+    var app = $('tkApp').value.trim().toLowerCase(), name = $('tkName').value.trim();
+    if (!name || !app || !$('tkLevel').value) { say('tkMsg', 'Podaj nazwę, aplikację i poziom.', true); return; }
+    var exp = $('tkExp').value ? new Date($('tkExp').value + 'T23:59:59').toISOString() : null;
+    var a = new Uint8Array(24); crypto.getRandomValues(a);
+    var tok = 'ecup_' + Array.prototype.map.call(a, function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+    var r = await sb.rpc('admin_token_create', { p_name: name, p_app: app, p_level: $('tkLevel').value, p_token: tok, p_expires: exp });
+    if (r.error) { say('tkMsg', tkErr(r.error), true); return; }
+    var box = $('tkShow'); box.textContent = '';
+    var code = document.createElement('code'); code.textContent = tok; box.appendChild(code);
+    var cp = btn('Kopiuj', '', function () { navigator.clipboard.writeText(tok).then(function () { cp.textContent = 'Skopiowano'; }); }); cp.style.marginLeft = '8px'; box.appendChild(cp);
+    var n = document.createElement('div'); n.textContent = 'Zapisz token teraz – nie da się go odczytać ponownie.'; box.appendChild(n);
+    $('tkName').value = ''; $('tkExp').value = '';
+    say('tkMsg', 'Utworzono token.'); loadTokens();
+  }
+  async function saveTokLevel() {
+    var r = await sb.rpc('admin_token_level_save', { p_code: $('tlCode').value.trim().toLowerCase(), p_name: $('tlNm').value, p_description: $('tlDesc').value });
+    if (r.error) { say('tlMsg', tkErr(r.error), true); return; }
+    $('tlCode').value = ''; $('tlNm').value = ''; $('tlDesc').value = '';
+    say('tlMsg', 'Zapisano poziom.'); loadTokens();
+  }
+  async function loadTokAudit() {
+    var r = await sb.rpc('admin_token_audit', { p_limit: 200 });
+    var b = $('taBody'); b.innerHTML = '';
+    if (r.error) { say('tkMsg', tkErr(r.error), true); return; }
+    r.data.forEach(function (a) {
+      var row = document.createElement('tr');
+      td(row, fmtDate(a.at)); td(row, a.app); td(row, a.name ? a.name + ' (' + a.prefix + '…)' : '—'); td(row, a.level || ''); td(row, a.action || '', 'small'); td(row, a.ok ? 'ok' : 'odmowa');
+      b.appendChild(row);
+    });
+  }
+
+  var loaders = { act: loadActivity, usr: loadUsers, fil: loadFiles, ord: loadOrders, tik: loadTickets, lim: loadLimits, dl: loadDl, tok: loadTokens };
   function showTab(name) {
-    ['act', 'usr', 'fil', 'ord', 'tik', 'lim', 'dl'].forEach(function (t) { $('tab_' + t).className = (t === 'lim' || t === 'dl' ? '' : 'card') + (t === name ? '' : (t === 'lim' || t === 'dl' ? 'hidden' : ' hidden')); });
+    ['act', 'usr', 'fil', 'ord', 'tik', 'lim', 'dl', 'tok'].forEach(function (t) { $('tab_' + t).className = (t === 'lim' || t === 'dl' ? '' : 'card') + (t === name ? '' : (t === 'lim' || t === 'dl' ? 'hidden' : ' hidden')); });
     Array.prototype.forEach.call(document.querySelectorAll('.tabBtn'), function (b) { b.className = 'tabBtn' + (b.getAttribute('data-tab') === name ? '' : ' ghost'); });
     loaders[name]();
   }
@@ -1285,6 +1397,7 @@
     $('xAll').onclick = exportAll;
     $('flGo').onclick = showUserAttrs; $('adSave').onclick = saveDef;
     $('dlSaveRes').onclick = dlSaveRes; $('dlKeyGen').onclick = dlGenKey; $('dlNewRes').onclick = function () { dlFillForm(null); }; $('dlRuleAdd').onclick = dlAddRule; $('dlUpload').onclick = dlUpload; $('dlLogGo').onclick = dlLoadLog;
+    $('tkCreate').onclick = createToken; $('tlSave').onclick = saveTokLevel; $('taGo').onclick = loadTokAudit;
     $('ftGo').onclick = loadTickets; $('ftStatus').onchange = loadTickets; $('ftApp').onchange = loadTickets; $('ftUser').oninput = loadTickets; $('ftDoc').oninput = loadTickets;
     $('xTik').onclick = exportTickets;
     $('tHide').onclick = function () { $('tmodal').className = 'modal hidden'; loadTickets(); };
