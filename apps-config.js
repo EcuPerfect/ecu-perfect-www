@@ -69,10 +69,9 @@ window.ECUP_APPS = [
     api: 'https://tlgearbox.ecu-perfect.pl/api/v1/op',
     meta: 'https://tlgearbox.ecu-perfect.pl/api/v1/meta'
   }
-  // LogPerfect (id logperfect, port 8017): live data logging from the vehicle controller. Tile added 2026-12-13, administrators only until Przemek opens it (remove the adminOnly line).
+  // LogPerfect (id logperfect, port 8017): live data logging from the vehicle controller. Tile added 2026-12-13 (administrators only), opened to all logged-in users 2026-12-14 at Przemek's request.
   ,{
     id: 'logperfect',
-    adminOnly: true,
     name: { pl: 'LogPerfect', en: 'LogPerfect' },
     sub: { pl: 'Logowanie parametrów live data ze sterownika', en: 'Live data logging from the controller' },
     desc: { pl: 'Zapis i przeglądanie logów parametrów pracy silnika, porównania, eksport CSV i udostępnianie linkiem. Wersja w przygotowaniu.',
