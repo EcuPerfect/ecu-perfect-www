@@ -194,6 +194,7 @@
           <input id="dlSection" placeholder="sekcja, np. DynoPerfect" style="min-width:180px">
           <label class="small"><input type="checkbox" id="dlActive" checked> aktywny</label>
           <label class="small"><input type="checkbox" id="dlOlder"> pokaż starsze wersje użytkownikowi</label>
+          <label class="small" id="dlAllRow"><input type="checkbox" id="dlAllAccess" checked> dostęp dla wszystkich zalogowanych (reguła dodawana przy zapisie nowego zasobu)</label>
         </div>
         <div class="filters">
           <input id="dlNamePl" placeholder="nazwa PL" style="min-width:230px"><input id="dlNameEn" placeholder="nazwa EN" style="min-width:230px">
@@ -1034,6 +1035,8 @@
     $('dlApps').value = r && r.apps ? r.apps.join(', ') : ''; $('dlMeta').value = r && r.meta ? metaToText(r.meta) : '';
     $('dlFormSum').textContent = r ? 'Edycja zasobu: ' + r.slug : 'Nowy zasób';
     $('dlForm').open = !!r;
+    // new resource: access for all logged-in users by default (the rule is added after saving); unchecked when the resource is for applications only
+    $('dlAllAccess').checked = !r; $('dlAllRow').style.display = r ? 'none' : '';
   }
   function metaToText(m) { return Object.keys(m).sort().map(function (k) { return k + '=' + (Array.isArray(m[k]) ? m[k].join(',') : m[k]); }).join('\n'); }
   function parseMeta(t) {
@@ -1085,7 +1088,12 @@
       p_desc_pl: $('dlDescPl').value, p_desc_en: $('dlDescEn').value, p_section: $('dlSection').value, p_kind: $('dlKind').value,
       p_active: $('dlActive').checked, p_show_older: $('dlOlder').checked, p_meta: parseMeta($('dlMeta').value), p_apps: parseApps($('dlApps').value) });
     if (x.error) { say('dlResMsg', dlErr(x.error), true); return; }
-    say('dlResMsg', 'Zapisano zasób.'); dlFillForm(null); $('dlForm').open = false; loadDl();
+    var msg = 'Zapisano zasób.';
+    if (!dlEditId && $('dlAllAccess').checked && x.data) {
+      var rr = await sb.rpc('admin_dl_add_rule', { p_resource: x.data, p_type: 'all', p_attr: null, p_email: null });
+      msg = rr.error ? 'Zapisano zasób, ale nie udało się dodać reguły „wszyscy zalogowani": ' + dlErr(rr.error) : 'Zapisano zasób; dostęp: wszyscy zalogowani.';
+    } else if (!dlEditId) { msg = 'Zapisano zasób (bez reguł dostępu: widzi go tylko administrator i aplikacje).'; }
+    say('dlResMsg', msg); dlFillForm(null); $('dlForm').open = false; loadDl();
   }
   async function dlOpen(x) {
     dlCur = x; $('dlDetail').className = 'card'; $('dlDetTitle').textContent = x.name_pl + ' (' + x.slug + ')';
@@ -1396,6 +1404,7 @@
     $('xAct').onclick = exportActivity; $('xUsr').onclick = exportUsers; $('xFil').onclick = exportFiles; $('xOrd').onclick = exportOrders;
     $('xAll').onclick = exportAll;
     $('flGo').onclick = showUserAttrs; $('adSave').onclick = saveDef;
+    $('dlApps').oninput = function () { if ($('dlApps').value.trim() && !dlEditId) $('dlAllAccess').checked = false; };
     $('dlSaveRes').onclick = dlSaveRes; $('dlKeyGen').onclick = dlGenKey; $('dlNewRes').onclick = function () { dlFillForm(null); }; $('dlRuleAdd').onclick = dlAddRule; $('dlUpload').onclick = dlUpload; $('dlLogGo').onclick = dlLoadLog;
     $('tkCreate').onclick = createToken; $('tlSave').onclick = saveTokLevel; $('taGo').onclick = loadTokAudit;
     $('ftGo').onclick = loadTickets; $('ftStatus').onchange = loadTickets; $('ftApp').onchange = loadTickets; $('ftUser').oninput = loadTickets; $('ftDoc').oninput = loadTickets;
