@@ -46,7 +46,7 @@ window.ECUP_APPS = [
     api: 'https://sportdisplay.ecu-perfect.pl/api/v1/op',
     meta: 'https://sportdisplay.ecu-perfect.pl/api/v1/meta'
   }
-  // Road Dyno & Acceleration (id dyno, port 8014): tile enabled 2026-12-03, opened to all logged-in users 2026-12-04 at Przemek's request (test version: watermark and limits from dyno.* attributes).
+  // Road Dyno & Acceleration (id dyno, port 8014): tile enabled 2026-12-03, opened to all logged-in users 2026-12-04 at Przemek's request (watermark and limits from dyno.* attributes).
   ,{
     id: 'dyno',
     name: { pl: 'DynoPerfect', en: 'DynoPerfect' },
@@ -57,14 +57,14 @@ window.ECUP_APPS = [
     api: 'https://dyno.ecu-perfect.pl/api/v1/op',
     meta: 'https://dyno.ecu-perfect.pl/api/v1/meta'
   }
-  // TCU Settings Editor (id tlgearbox, port 8016): tile enabled 2026-12-06 for all logged-in users (test version, writing to the controller off by default: tlgearbox.flash.enabled = 0).
+  // TCU Settings Editor (id tlgearbox, port 8016): tile enabled 2026-12-06 for all logged-in users; writing to the controller enabled (tlgearbox.flash.enabled = 1, Przemek 2026-12-20). No 'test' wording on tiles: covered centrally by the terms.
   // Technical names stay neutral; only the visible texts below carry the display name (decision of Przemek, D1).
   ,{
     id: 'tlgearbox',
     name: { pl: 'Edytor ustawień TCU turbolamik', en: 'TCU Settings Editor turbolamik' },
-    sub: { pl: 'Wersja testowa: nie używaj zapisu do sterownika', en: 'Test version: do not use writing to the controller' },
-    desc: { pl: 'Odczyt, edycja i wgrywanie kalibracji sterownika skrzyni (dla wybranych skrzyń). Wersja testowa: zapis do sterownika jest domyślnie wyłączony.',
-            en: 'Read, edit and flash gearbox controller calibration (selected gearboxes). Test version: writing to the controller is off by default.' },
+    sub: { pl: 'Odczyt, edycja i wgrywanie kalibracji', en: 'Read, edit and flash calibration' },
+    desc: { pl: 'Odczyt, edycja i wgrywanie kalibracji sterownika skrzyni (dla wybranych skrzyń).',
+            en: 'Read, edit and flash gearbox controller calibration (selected gearboxes).' },
     url: 'https://tlgearbox.ecu-perfect.pl/',
     api: 'https://tlgearbox.ecu-perfect.pl/api/v1/op',
     meta: 'https://tlgearbox.ecu-perfect.pl/api/v1/meta'
