@@ -240,7 +240,7 @@
           <input id="dlChPl" placeholder="opis zmian PL" style="min-width:300px"><input id="dlChEn" placeholder="opis zmian EN" style="min-width:300px">
         </div>
         <div class="filters">
-          <label class="small"><input type="checkbox" id="dlVerActive"> udostępnij od razu (odznaczone = wgrana jako nieaktywna, do sprawdzenia)</label>
+          <label class="small"><input type="checkbox" id="dlVerActive" checked> udostępnij od razu (odznaczone = wgrana jako nieaktywna, do sprawdzenia)</label>
           <label class="small"><input type="checkbox" id="dlForce"> wymuś mimo niższego kodu wersji</label>
           <button type="button" class="sm" id="dlUpload">Wgraj</button>
         </div>
@@ -1097,7 +1097,7 @@
   }
   async function dlOpen(x) {
     dlCur = x; $('dlDetail').className = 'card'; $('dlDetTitle').textContent = x.name_pl + ' (' + x.slug + ')';
-    if (!$('dlVerActive').dataset.init) { $('dlVerActive').checked = false; $('dlVerActive').dataset.init = '1'; }
+    if (!$('dlVerActive').dataset.init) { $('dlVerActive').checked = true; $('dlVerActive').dataset.init = '1'; }
     var v = await sb.rpc('admin_dl_versions', { p_resource: x.id });
     var b = $('dlVerBody'); b.innerHTML = '';
     if (v.error) { say('dlVerMsg', dlErr(v.error), true); return; }
