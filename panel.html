@@ -272,7 +272,7 @@
   function buildTerms() {
     var t = $('termsText'); t.textContent = '';
     var l = legalLinks();
-    fillLegalText(t, l);
+    fillLegalText(t, l, false);
     var n = $('authNote'); n.textContent = '';
     var l2 = legalLinks();
     n.appendChild(document.createTextNode(tr('Korzystając z panelu, akceptujesz ', 'By using the panel you accept the '))); n.appendChild(l2[0]);
@@ -286,10 +286,11 @@
     d.appendChild(l[0]); d.appendChild(document.createTextNode(' · ')); d.appendChild(l[1]); f.appendChild(d);
   }
   // one legal acceptance per account (terms + privacy policy, major version) – ZASADY §M, decision 2026-12-21
-  function fillLegalText(t, l) {
-    t.appendChild(document.createTextNode(tr('Akceptuję ', 'I accept the '))); t.appendChild(l[0]);
+  // read = true: acceptance window after a major change; false: registration checkbox
+  function fillLegalText(t, l, read) {
+    t.appendChild(document.createTextNode(read ? tr('Zapoznałem się z ', 'I have read the ') : tr('Akceptuję ', 'I accept the '))); t.appendChild(l[0]);
     t.appendChild(document.createTextNode(tr(' i ', ' and the '))); t.appendChild(l[1]);
-    t.appendChild(document.createTextNode(tr(' oraz oświadczam, że korzystam z aplikacji na własną odpowiedzialność', ' and declare that I use the applications at my own risk')));
+    t.appendChild(document.createTextNode(read ? tr(' i akceptuję je.', ' and I accept them.') : '.'));
   }
   function legalReturn() {
     var m = /[#&]return=([^&]*)/.exec(location.hash || ''); if (!m) return '';
@@ -306,15 +307,15 @@
     if (!st.ok && fresh) { var a = await sb.rpc('accept_legal', { p_version: st.legal_required_version, p_client: 'web' }); if (!a.error && a.data) st = a.data; }
     if (st.ok) { var back = /[#&]legal/.test(location.hash || '') ? legalReturn() : ''; if (back) location.href = back; return; }
     var p = document.createElement('p');
-    p.appendChild(document.createTextNode(tr('Aby korzystać z aplikacji ECU-Perfect, zaakceptuj aktualne dokumenty (wersja ', 'To use the ECU-Perfect applications, accept the current documents (version ') + st.legal_required_version + ').'));
-    var ack = document.createElement('span'); fillLegalText(ack, legalLinks());
-    var ok = await confirmBox({ title: tr('Regulamin i polityka prywatności', 'Terms of service and privacy policy'), lines: [p], ack: ' ', ok: tr('Akceptuję', 'I accept'), cancel: tr('Później', 'Later'), ackNode: ack });
-    if (!ok) return;
+    p.appendChild(document.createTextNode(tr('Zmieniliśmy Regulamin i Politykę prywatności. Aby dalej korzystać z portalu, zapoznaj się z nimi i zaakceptuj je (wersja ', 'We have changed the Terms of service and the Privacy policy. To keep using the portal, read and accept them (version ') + st.legal_required_version + ').'));
+    var ack = document.createElement('span'); fillLegalText(ack, legalLinks(), true);
+    var ok = await confirmBox({ title: tr('Regulamin i polityka prywatności', 'Terms of service and privacy policy'), lines: [p], ack: ' ', ok: tr('Akceptuję', 'I accept'), cancel: tr('Wyloguj', 'Log out'), ackNode: ack });
+    if (!ok) { await sb.auth.signOut(); return; }   // acceptance is mandatory: no access to the panel without it
     var r = await sb.rpc('accept_legal', { p_version: st.legal_required_version, p_client: 'web' });
-    if (r.error) { alertLegal(); return; }
+    if (r.error) { await alertLegal(); await sb.auth.signOut(); return; }
     var back2 = legalReturn(); if (back2) location.href = back2;
   }
-  function alertLegal() { confirmBox({ title: tr('Błąd', 'Error'), lines: [tr('Nie udało się zapisać akceptacji. Spróbuj ponownie później.', 'Could not save the acceptance. Try again later.')], cancel: 'OK' }); }
+  function alertLegal() { return confirmBox({ title: tr('Błąd', 'Error'), lines: [tr('Nie udało się zapisać akceptacji. Spróbuj ponownie później.', 'Could not save the acceptance. Try again later.')], cancel: 'OK' }); }
   function rememberTerms(method) { try { localStorage.setItem('ecup_terms', JSON.stringify({ v: 'v6', method: method, ack: mode === 'up' && $('termsChk').checked })); } catch (e) {} }
   function recordTerms(uid) {
     var raw = null;
