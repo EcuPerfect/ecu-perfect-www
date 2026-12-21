@@ -22,6 +22,7 @@
   mark { background:#5a4a00; color:#ffe9a0; padding:0 4px; border-radius:3px; }
   footer { text-align:center; color:var(--muted); font-size:.85rem; padding:30px 20px; border-top:1px solid var(--line); }
   [hidden] { display:none !important; }
+  main ol { padding-left:22px; } main li { margin:4px 0; }
 </style>
 <script src="i18n.js"></script>
 </head>
@@ -33,276 +34,144 @@
 <main>
 
 <div id="pl">
-<h1>Regulamin serwisu i panelu klienta</h1>
-<p class="muted">Wersja 5 · obowiązuje od 20.12.2026 (wersja 4: od 03.12.2026; wersja 3: od 27.11.2026; wersja 2: od 16.11.2026; wersja 1: od 16.10.2026)</p>
+<h1>Regulamin serwisu ECU-Perfect</h1>
+<p class="muted">Wersja 6 · obowiązuje od 21.12.2026 (wersje wcześniejsze: 5 – 20.12.2026; 4 – 03.12.2026; 3 – 27.11.2026; 2 – 16.11.2026; 1 – 16.10.2026)</p>
 
 <h2>1. Postanowienia ogólne</h2>
-<p>Regulamin określa zasady korzystania z serwisu internetowego ecu-perfect.pl oraz panelu klienta („Serwis”), prowadzonych przez ECU-Perfect. Kontakt: <a href="mailto:contact@ecu-perfect.pl">contact@ecu-perfect.pl</a>, tel. +48 603 601 786. Użytkownikiem jest osoba korzystająca z Serwisu, w szczególności posiadająca konto w panelu klienta.</p>
-
+<ol>
+<li>Regulamin określa zasady korzystania z serwisu ecu-perfect.pl, panelu klienta oraz aplikacji portalu i ich klientów (strona, aplikacje i programy instalowane na urządzeniach Użytkownika) – łącznie „Serwis”, prowadzonego przez ECU-Perfect. Kontakt: <a href="mailto:contact@ecu-perfect.pl">contact@ecu-perfect.pl</a>, tel. +48 603 601 786.</li>
+<li>Użytkownikiem jest osoba korzystająca z Serwisu, w szczególności posiadająca konto.</li>
+</ol>
 <h2>2. Wymagania techniczne</h2>
-<p>Do korzystania z panelu potrzebne są: urządzenie z dostępem do internetu, aktualna przeglądarka z włączoną obsługą JavaScript oraz adres e-mail.</p>
-
+<p>Urządzenie z dostępem do internetu, aktualna przeglądarka albo klient aplikacji udostępniony w Serwisie, adres e-mail oraz – dla funkcji komunikujących się z pojazdem – odpowiedni interfejs diagnostyczny.</p>
 <h2>3. Konto</h2>
-<ul>
-  <li>Założenie konta jest bezpłatne i wymaga akceptacji Regulaminu oraz Polityki prywatności.</li>
-  <li>Użytkownik chroni dane logowania i nie udostępnia ich innym osobom. Konto jest przypisane do jednej osoby.</li>
-  <li>Użytkownik może w każdej chwili usunąć konto w panelu. Usunięcie konta powoduje trwałe usunięcie jego plików, a dostęp do nich nie będzie już możliwy. Dane w aplikacjach (edytor skrzyń biegów, konwerter mappacków) przestają być dostępne od razu i są trwale usuwane z serwera najpóźniej po 30 dniach; w tym czasie dostęp ma tylko administrator.</li>
-</ul>
-
-<h2>4. Usługi</h2>
-<ul>
-  <li><b>Usługi automatyczne</b> (np. adaptacja czujnika wysokiego ciśnienia paliwa, adaptacja czujnika doładowania, wyłączanie błędów DTC) wykonywane są automatycznie na pliku wgranym przez Użytkownika. Opis każdej usługi jest dostępny w panelu.</li>
-  <li><b>Usługi indywidualne</b> (np. modyfikacja pod wymagania klienta) realizowane są na zamówienie: ECU-Perfect przedstawia wycenę, a po jej akceptacji przez Użytkownika – wykonuje usługę i udostępnia plik wynikowy w panelu. Komunikacja odbywa się w wątku przy zamówieniu.</li>
-  <li>ECU-Perfect może odmówić wykonania usługi lub zamówienia, w szczególności gdy plik nie jest obsługiwany albo usługa miałaby naruszać prawo.</li>
-</ul>
-
-<h2>5. Pliki Użytkownika</h2>
-<ul>
-  <li>Użytkownik oświadcza, że ma prawo dysponować wgrywanym plikiem. Maksymalny rozmiar pliku to 10 MB, a maksymalna liczba plików na koncie – 20.</li>
-  <li>Pliki są prywatne. Dostęp do nich mają Użytkownik oraz administrator Serwisu (w celu świadczenia usług i bezpieczeństwa).</li>
-  <li>Serwis nie służy do archiwizacji. Użytkownik powinien zachować własne kopie swoich plików.</li>
-  <li>Zabronione jest wgrywanie treści bezprawnych lub szkodliwych (np. złośliwego oprogramowania).</li>
-</ul>
-
-<h2>6. Charakter wyniku i ryzyko</h2>
-<ul>
-  <li>Usługi są świadczone na własne ryzyko Użytkownika. ECU-Perfect nie gwarantuje, że wynik będzie odpowiadał konkretnemu pojazdowi lub oczekiwaniom Użytkownika.</li>
-  <li>Plik wynikowy nie ma przeliczonej sumy kontrolnej. Użytkownik zapewnia jej przeliczenie (urządzenie, którym wgrywa plik do sterownika, albo własne narzędzie) przed zapisem do sterownika.</li>
-  <li>Przed zapisem do sterownika Użytkownik wykonuje kopię oryginalnego pliku i sprawdza wynik.</li>
-  <li>Wyłączenie błędu ukrywa objawy, a nie usuwa przyczyny usterki.</li>
-</ul>
-
-<h2>7. Przeznaczenie usług i zgodność z prawem</h2>
-<ul>
-  <li>Usługi modyfikacji oprogramowania dotyczące systemów ochrony środowiska i oczyszczania spalin (m.in. DPF, GPF, EGR, AdBlue, katalizatory, czujniki NOx) oraz usługi zwiększania mocy (np. Stage 1, Stage 2) i podnoszenia limitu prędkości są przeznaczone wyłącznie do pojazdów wykorzystywanych w sporcie, na zamkniętych torach wyścigowych lub poza drogami publicznymi (off-road).</li>
-  <li>Użytkownik odpowiada za to, że modyfikacja oraz sposób użytkowania pojazdu są zgodne z obowiązującymi przepisami (w tym dotyczącymi homologacji, emisji spalin, ochrony środowiska i dopuszczenia pojazdu do ruchu). Zlecając taką usługę, Użytkownik oświadcza, że pojazd nie będzie użytkowany w ruchu drogowym niezgodnie z prawem.</li>
-</ul>
-
-<h2>8. Płatności i coinsy</h2>
-<p>Obecnie usługi w Serwisie są świadczone bezpłatnie. W przyszłości usługi mogą być płatne (w coinsach lub w złotych); cena będzie widoczna przed zleceniem usługi, a zmiana nie dotyczy zleceń złożonych wcześniej. Wycena usług indywidualnych podawana jest w coinsach.</p>
-
-<h2>9. Zasady korzystania, limity i blokada konta</h2>
-<p>Zabronione są działania zakłócające pracę Serwisu, w tym automatyczne lub masowe wgrywanie, usuwanie plików i wysyłanie wiadomości. Serwis stosuje limity (liczby plików, operacji w czasie oraz otwartych zamówień). Konto, które narusza zasady lub przekracza limity, może zostać zablokowane (także automatycznie). Zablokowane konto nie ma dostępu do aplikacji portalu (aplikacja wyświetla wtedy komunikat o blokadzie konta przez obsługę portalu). W sprawie odblokowania napisz na <a href="mailto:contact@ecu-perfect.pl">contact@ecu-perfect.pl</a>.</p>
-
-<p><b>Zasady wspólne dla wszystkich aplikacji portalu (punkty 9a–9g):</b></p>
-<ul>
-  <li><b>Wersje testowe.</b> Aplikacje udostępniane bezpłatnie są wersjami testowymi. ECU-Perfect nie gwarantuje ich dostępności, ciągłości działania, zachowania danych ani niezmienności funkcji i może w każdej chwili, także bez zapowiedzi, zmieniać je, ograniczać, wyłączać lub usuwać (w całości, dla wybranych kont albo w wybranych funkcjach), w tym zmieniać limity i dostępne formaty.</li>
-  <li><b>Własna odpowiedzialność.</b> Wyniki aplikacji mają charakter pomocniczy i mogą zawierać błędy. Użytkownik sprawdza wynik przed użyciem i korzysta z aplikacji na własną odpowiedzialność; obowiązują zasady z punktów 6, 7 i 10.</li>
-  <li><b>Dane i projekty.</b> Projekty, auta, logi i pliki w aplikacjach są prywatne i przypisane do konta; dostęp mają Użytkownik i administrator Serwisu. Użytkownik wgrywa wyłącznie dane i pliki, do których ma prawo, i zgadza się na ich przechowywanie na serwerze ECU-Perfect w celu wykonania usługi (szczegóły w Polityce prywatności). Dane usunięte przez Użytkownika są niedostępne od razu i fizycznie kasowane po 30 dniach (w tym czasie może je przywrócić administrator).</li>
-  <li><b>Limity.</b> Aplikacje stosują limity (m.in. liczby projektów, miejsca, rozmiaru pliku i operacji na dobę), które mogą być zmieniane; aktualne limity widoczne są w aplikacji.</li>
-  <li><b>Zakazy.</b> Zabronione jest automatyczne lub masowe wgrywanie, eksportowanie i pobieranie danych, automatyczne zbieranie danych (scraping), odtwarzanie struktury baz, przekazywanie danych aplikacji osobom trzecim oraz wykorzystywanie aplikacji do budowania baz danych lub usług konkurencyjnych wobec ECU-Perfect. Bazy map, identyfikatory i opisy map oraz inne dane udostępniane w aplikacjach stanowią własność ECU-Perfect (lub licencjodawców) i są chronione prawem. Naruszenie może skutkować zablokowaniem konta i dochodzeniem roszczeń.</li>
-  <li><b>Oświadczenia w aplikacji.</b> Przed czynnością o podwyższonym ryzyku (np. wgranie pliku do pojazdu, zapis do sterownika, pomiar, logowanie w pojeździe) aplikacja prosi o odrębne oświadczenie, które Użytkownik składa przed jej wykonaniem.</li>
-  <li><b>Znaki towarowe.</b> WinOLS, TunerPro, BMW i inne nazwy programów i marek są znakami ich właścicieli; ECU-Perfect nie jest z nimi powiązany.</li>
-</ul>
-
-
-<h2>9a. Edytor skrzyń biegów</h2>
-<ul>
-  <li>Edycja plików sterowników skrzyń biegów: projekty, wersje i profile ustawień. Niektóre opcje (np. część formatów eksportu) są niedostępne w wersji testowej. Wynik (plik po zmianach) wymaga własnej kontroli i przeliczenia sumy kontrolnej (punkty 6 i 7).</li>
-  <li>Eksportowane dane mogą zawierać oznaczenie pochodzenia i numer eksportu (identyfikator służący rozliczalności i ochronie baz danych). Zabronione jest usuwanie lub modyfikowanie tego oznaczenia.</li>
-</ul>
-
-<h2>9b. Konwerter mappacków</h2>
-<ul>
-  <li>Przekształca mappacki (listy map) wgrane przez Użytkownika między formatami używanymi w programach WinOLS i TunerPro (m.in. KP, CSV, XDF, A2L). Dostępność formatów eksportu zależy od uprawnień konta.</li>
-  <li>ECU-Perfect nie gwarantuje kompletności wyniku ani zgodności z danym programem lub sterownikiem; Użytkownik sprawdza wynik w docelowym programie.</li>
-</ul>
-
-<h2>9c. Przenoszenie mappacka i modyfikacji na inny software</h2>
-<ul>
-  <li>Pomaga przenieść mappack oraz zmiany wprowadzone przez tunera (mod) ze starej wersji oprogramowania sterownika na nową, na podstawie plików wgranych przez Użytkownika (m.in. OLS, bin, KP, CSV, A2L, XDF).</li>
-  <li>Wynik przeniesienia jest <b>pomocniczy</b>, powstaje automatycznie i może zawierać błędy (złe adresy map, zmiany nieprzeniesione albo przeniesione błędnie); nie jest gotowym plikiem do wgrania w ciemno. Użytkownik zawsze sprawdza mappack i plik zmodyfikowany w programie (np. WinOLS), porównuje je z oryginałem i w razie potrzeby przelicza sumy kontrolne. Wgranie niesprawdzonego pliku może uszkodzić sterownik lub silnik. Aplikacja ostrzega o pozycjach niepewnych, ale nie ocenia celu użycia; to Użytkownik decyduje, które zmiany przenosi, i odpowiada za ich zgodność z prawem (m.in. dotyczącym emisji spalin i ograniczeń prędkości). Przy zakładaniu projektu Użytkownik potwierdza to odrębnym oświadczeniem.</li>
-  <li>Funkcje wykorzystujące sztuczną inteligencję (AI) są opcjonalne i domyślnie wyłączone; włączenie ich w projekcie wymaga zaznaczenia opcji i zgody opisanej w Polityce prywatności. Wyniki AI to sugestie do sprawdzenia i mogą być błędne; gdy AI jest niedostępne (np. awaria lub wyczerpany budżet), przeniesienie wykonuje się bez AI.</li>
-  <li>Użytkownik może dobrowolnie przesłać opinię o wyniku oraz zgłoszenie problemu z danymi technicznymi projektu. Anonimowe dane techniczne z opinii i zgłoszeń (bez plików, konta i identyfikatora projektu) mogą być wykorzystywane do ulepszania aplikacji. Zgłoszenie problemu można zawsze złożyć także z poziomu panelu portalu, bez udzielania dodatkowych zgód.</li>
-</ul>
-
-<h2>9d. Kalibracja wskaźników SPORT – BMW</h2>
-<ul>
-  <li>Zmienia skalę (zakres) liczników mocy i momentu SPORT w plikach sterowników BMW (m.in. MG1, MEVD17, MD1, EDC17) wgranych przez Użytkownika; nie zmienia innych limitów momentu i mocy. Dla części wersji oprogramowania obsługa jest częściowa, o czym aplikacja informuje.</li>
-  <li>Aplikacja nie liczy ani nie poprawia sumy kontrolnej: Użytkownik poprawia ją w programie z obsługą sumy kontrolnej dla danego sterownika albo w narzędziu do wgrywania, które robi to automatycznie. Skala każdego kodu może zostać zwiększona maksymalnie o 100% względem oryginału. Po wgraniu Użytkownik sprawdza wskaźniki w pojeździe; dla wersji obsługiwanych częściowo może być potrzebna korekta. Przy zakładaniu projektu Użytkownik potwierdza to odrębnym oświadczeniem.</li>
-</ul>
-
-<h2>9e. DynoPerfect – hamownia drogowa na bazie GPS</h2>
-<ul>
-  <li>Szacuje moc i moment silnika oraz mierzy czasy przyspieszeń na podstawie danych z odbiornika GPS (obecnie Dragy) przesyłanych przez Użytkownika. W wersji testowej wykresy i raporty PDF są oznaczone znakiem wodnym, a liczba zapisanych pomiarów jest ograniczona (np. dziennie i łącznie).</li>
-  <li>Użytkownik może włączyć udostępnianie wybranej sesji pomiarowej innej osobie (porównanie): osoba z kodem widzi wyniki sesji oraz dane i zdjęcie pojazdu, bez miejsca i danych konta; kod można wyłączyć albo zmienić na nowy (poprzedni przestaje działać).</li>
-  <li>Wyniki są szacunkiem z danych GPS (zależą m.in. od masy, nachylenia drogi, wiatru i jakości sygnału) i nie zastępują hamowni rolkowej. Pomiary Użytkownik wykonuje wyłącznie w bezpiecznych warunkach i zgodnie z przepisami, najlepiej na zamkniętym torze lub odcinku wyłączonym z ruchu, i nie obsługuje aplikacji w sposób zagrażający bezpieczeństwu jazdy. Użytkownik potwierdza to odrębnym oświadczeniem przed pierwszym pomiarem.</li>
-  <li>Do obliczeń korekty atmosferycznej serwer pobiera dane pogodowe od zewnętrznego dostawcy, przekazując mu zaokrąglone współrzędne i czas pomiaru (szczegóły w Polityce prywatności).</li>
-</ul>
-
-<h2>9f. Edytor ustawień TCU turbolamik</h2>
-<ul>
-  <li>Służy do odczytu, edycji i wgrywania kalibracji sterownika skrzyni biegów (dla wybranych skrzyń). Komunikacja ze sterownikiem odbywa się w przeglądarce Użytkownika; serwer nie zapisuje do sterownika, a jedynie przechowuje projekty, oświadczenia i zapis wykonanych operacji zapisu.</li>
-  <li>Gdy Użytkownik wskazuje własny plik definicji (XDF lub ADX), oświadcza, że ma prawo go używać; plik jest przechowywany razem z projektem, nie trafia do biblioteki Serwisu, a pobrać go może właściciel projektu i administrator.</li>
-  <li>Przed pierwszym zapisem do sterownika Użytkownik oświadcza, że: bierze pełną odpowiedzialność za zapis, plik pasuje do pojazdu i wersji oprogramowania sterownika, wykonał kopię zapasową (odczyt) przed zapisem, zapewnia stabilne zasilanie i nie przerywa zapisu, nie prowadzi pojazdu podczas zapisu oraz jest świadomy ryzyka uszkodzenia sterownika. Aplikacja blokuje zapis przy niezgodnej wersji oprogramowania.</li>
-</ul>
-
-<h2>9g. LogPerfect</h2>
-<ul>
-  <li>Służy do zapisu, przeglądania, porównywania i eksportu do CSV logów parametrów pracy silnika i sterowników (live data) odczytywanych z pojazdu przez adapter (przeglądarka, program na Windows, aplikacja na Androida). Aplikacja odczytuje dane z pojazdu i nie zapisuje do sterowników (z wyjątkiem funkcji kasowania kodów błędów opisanej poniżej, jeśli zostanie udostępniona). Logi mogą zawierać dane z pojazdu oraz, jeśli Użytkownik je zapisuje, lokalizację z GPS.</li>
-  <li>Udostępnianie linkiem: Użytkownik może włączyć link do wybranego logu. Każda osoba, która ma link, zobaczy ten log (bez danych konta), a jeśli Użytkownik na to zezwoli, może także dołączyć jego dane do własnego pomiaru w DynoPerfect i pobrać log w formacie CSV. Link można odwołać w dowolnej chwili; odwołanie blokuje dostęp, także w pomiarach, do których log został dołączony. Użytkownik odpowiada za wybór osób, którym przekazuje link.</li>
-  <li>Logi Użytkownik zapisuje wyłącznie w bezpiecznych warunkach i zgodnie z przepisami i nie obsługuje aplikacji w sposób zagrażający bezpieczeństwu jazdy; potwierdza to odrębnym oświadczeniem przed pierwszym logowaniem.</li>
-  <li>Jeżeli zostanie udostępniona funkcja kasowania kodów błędów (DTC), zmienia ona stan sterownika pojazdu. Użytkownik korzysta z niej wiedząc, co kasuje, i przed jej użyciem składa odrębne oświadczenie; skasowane kody mogą powrócić, jeśli usterka nie została usunięta.</li>
-</ul>
-
-<h2>10. Odpowiedzialność</h2>
-<ul>
-  <li>ECU-Perfect odpowiada na zasadach określonych przepisami prawa. W granicach dozwolonych prawem nie odpowiada za szkody wynikłe z użycia wyniku niezgodnie z Regulaminem lub przepisami, z braku przeliczenia sumy kontrolnej oraz z przerw technicznych w działaniu Serwisu.</li>
-  <li><b>Usługi bezpłatne</b> (w tym automatyczna obróbka plików w okresie, gdy jest bezpłatna) są świadczone w stanie, w jakim są, bez gwarancji określonego rezultatu. W granicach dozwolonych prawem ECU-Perfect nie odpowiada za koszty, szkody lub usterki powstałe w wyniku ich zastosowania. Zgłoszenia dotyczące usług bezpłatnych są rozpatrywane na zasadach z punktu 11, bez gwarancji naprawy lub zwrotu kosztów.</li>
-  <li><b>Użytkownicy niebędący konsumentami</b> (w szczególności firmy, warsztaty i serwisy samochodowe): odpowiedzialność ECU-Perfect z tytułu niewykonania lub nienależytego wykonania usług, rękojmi i gwarancji, w tym za uszkodzenie sterowników lub pojazdów, jest ograniczona do wysokości wynagrodzenia zapłaconego za daną usługę (dla usług bezpłatnych jest wyłączona). ECU-Perfect nie odpowiada za utracone korzyści ani za szkody pośrednie. Ograniczenia te nie dotyczą szkód wyrządzonych umyślnie.</li>
-  <li>Postanowienia Regulaminu nie wyłączają uprawnień konsumenta wynikających z bezwzględnie obowiązujących przepisów.</li>
-</ul>
-
-<h2>11. Reklamacje</h2>
+<ol>
+<li>Założenie konta jest bezpłatne i wymaga akceptacji Regulaminu i Polityki prywatności.</li>
+<li>Konto jest przypisane do jednej osoby; Użytkownik chroni dane logowania i ich nie udostępnia.</li>
+<li>Użytkownik może w każdej chwili usunąć konto w panelu. Dane konta przestają być dostępne od razu i są trwale usuwane najpóźniej po 30 dniach.</li>
+</ol>
+<h2>4. Usługi i aplikacje</h2>
+<ol>
+<li>Serwis udostępnia usługi automatyczne, usługi indywidualne realizowane na zamówienie (po akceptacji wyceny) oraz aplikacje, które umożliwiają m.in. przetwarzanie plików, odczyt, zapis i modyfikację danych sterowników, pomiary oraz rejestrację i analizę danych z pojazdu.</li>
+<li>Zakres funkcji, dostępne formaty i limity opisuje dana aplikacja lub usługa. ECU-Perfect może je zmieniać, ograniczać, wyłączać lub usuwać – w całości, w wybranych funkcjach albo dla wybranych kont – także bez zapowiedzi.</li>
+<li>ECU-Perfect może odmówić wykonania usługi, w szczególności gdy plik nie jest obsługiwany albo usługa naruszałaby prawo.</li>
+</ol>
+<h2>5. Dane i pliki Użytkownika</h2>
+<ol>
+<li>Użytkownik wgrywa wyłącznie dane i pliki, do których ma prawo, i nie umieszcza w nich danych osobowych.</li>
+<li>Dane i pliki są prywatne i przypisane do konta; dostęp mają Użytkownik i administrator Serwisu (w celu świadczenia usług i bezpieczeństwa).</li>
+<li>Jeśli Użytkownik udostępni dane innej osobie (np. linkiem lub kodem), sam decyduje o odbiorcach i może udostępnienie w każdej chwili odwołać.</li>
+<li>Serwis nie służy do archiwizacji; Użytkownik zachowuje własne kopie. Dane usunięte przez Użytkownika są niedostępne od razu i trwale kasowane po 30 dniach.</li>
+<li>Zabronione jest wgrywanie treści bezprawnych lub szkodliwych.</li>
+</ol>
+<h2>6. Wersje testowe i ryzyko</h2>
+<ol>
+<li>Wszystkie programy, aplikacje i usługi portalu udostępniane bezpłatnie mają charakter wersji testowych. Korzystanie z nich odbywa się na wyłączne ryzyko użytkownika; w zakresie dopuszczalnym przez prawo Usługodawca nie ponosi odpowiedzialności za skutki ich użycia, w szczególności za uszkodzenie sterowników, pojazdów lub utratę danych.</li>
+<li>Wyniki mają charakter pomocniczy i mogą zawierać błędy. Przed zapisem do sterownika Użytkownik wykonuje kopię oryginału, sprawdza wynik i jego zgodność z pojazdem oraz zapewnia poprawność sumy kontrolnej.</li>
+<li>Czynności w pojeździe (zapis do sterownika, pomiary, rejestracja danych) Użytkownik wykonuje wyłącznie w bezpiecznych warunkach, zgodnie z przepisami i nigdy w sposób zagrażający bezpieczeństwu ruchu.</li>
+</ol>
+<h2>7. Przeznaczenie i zgodność z prawem</h2>
+<ol>
+<li>Modyfikacje dotyczące systemów ochrony środowiska i oczyszczania spalin, zwiększania mocy i limitów prędkości są przeznaczone wyłącznie do zastosowań zgodnych z prawem: do pojazdów używanych w sporcie, na zamkniętych torach lub poza drogami publicznymi albo w państwach, których przepisy dopuszczają takie modyfikacje.</li>
+<li>Użytkownik odpowiada za zgodność modyfikacji i sposobu użytkowania pojazdu z przepisami obowiązującymi tam, gdzie pojazd jest używany.</li>
+</ol>
+<h2>8. Zasady korzystania, ochrona danych Serwisu i blokada konta</h2>
+<ol>
+<li>Zabronione są: działania zakłócające pracę Serwisu, automatyczne lub masowe wgrywanie, pobieranie i eksportowanie danych, scraping, odtwarzanie struktury baz, przekazywanie danych Serwisu osobom trzecim oraz budowanie na ich podstawie baz lub usług konkurencyjnych.</li>
+<li>Bazy, opisy i identyfikatory map oraz inne dane udostępniane w Serwisie są chronione prawem i należą do ECU-Perfect lub licencjodawców. Eksportowane dane mogą zawierać oznaczenie pochodzenia; zabronione jest jego usuwanie lub zmiana.</li>
+<li>Serwis stosuje limity widoczne w aplikacjach. Konto naruszające zasady lub limity może zostać zablokowane (także automatycznie); zablokowane konto nie ma dostępu do aplikacji. Odblokowanie: <a href="mailto:contact@ecu-perfect.pl">contact@ecu-perfect.pl</a>.</li>
+<li>Nazwy programów i marek należą do ich właścicieli; ECU-Perfect nie jest z nimi powiązany.</li>
+</ol>
+<h2>9. Odpowiedzialność</h2>
+<ol>
+<li>Za korzystanie z usług, programów i aplikacji udostępnianych bezpłatnie ECU-Perfect nie ponosi żadnej odpowiedzialności w zakresie dopuszczalnym przez prawo (punkt 6).</li>
+<li>Jeżeli usługa jest odpłatna, ECU-Perfect odpowiada na zasadach określonych przepisami, a wobec przedsiębiorców – najwyżej do wysokości zapłaconego za nią wynagrodzenia.</li>
+<li>Regulamin nie wyłącza uprawnień konsumenta wynikających z bezwzględnie obowiązujących przepisów ani odpowiedzialności za szkody wyrządzone umyślnie.</li>
+</ol>
+<h2>10. Reklamacje</h2>
 <p>Reklamacje dotyczące Serwisu lub usług można zgłaszać na <a href="mailto:contact@ecu-perfect.pl">contact@ecu-perfect.pl</a>, opisując problem i podając adres e-mail konta. ECU-Perfect rozpatruje reklamację w terminie 14 dni od jej otrzymania.</p>
-
-<h2>12. Odstąpienie od umowy (konsumenci)</h2>
+<h2>11. Odstąpienie od umowy (konsumenci)</h2>
 <p>Konsument, który zawarł umowę na odległość, może od niej odstąpić w terminie 14 dni bez podania przyczyny, z wyjątkami przewidzianymi w przepisach. Prawo odstąpienia wygasa m.in. po pełnym wykonaniu usługi, jeżeli konsument został o tym poinformowany i wyraźnie zażądał rozpoczęcia jej wykonania przed upływem terminu. Przy usługach płatnych informacja i zgoda będą przedstawiane przed zleceniem.</p>
-
-<h2>13. Dane osobowe</h2>
+<h2>12. Dane osobowe</h2>
 <p>Zasady przetwarzania danych osobowych opisuje <a href="polityka-prywatnosci.html">Polityka prywatności</a>.</p>
-
-<h2>14. Zmiany Regulaminu</h2>
-<p>ECU-Perfect może zmienić Regulamin z ważnych przyczyn (np. zmiany prawa, zakresu usług lub bezpieczeństwa). O zmianie poinformuje w Serwisie z wyprzedzeniem 7 dni. Dla usług zleconych przed zmianą obowiązuje wersja z dnia zlecenia.</p>
-
-<h2>15. Postanowienia końcowe</h2>
+<h2>13. Akceptacja i zmiany dokumentów</h2>
+<ol>
+<li>Korzystanie z aplikacji wymaga jednej akceptacji Regulaminu i Polityki prywatności dla konta – obowiązuje we wszystkich aplikacjach i ich klientach.</li>
+<li>Wersje oznaczamy X.Y. Zmiana wersji głównej (X) zmienia prawa lub obowiązki i wymaga ponownej akceptacji przy najbliższym uruchomieniu aplikacji; ogłaszamy ją w Serwisie z wyprzedzeniem 7 dni. Zmiana X.Y (redakcyjna, nie zmienia praw i obowiązków) nie wymaga akceptacji.</li>
+<li>Dla usług zleconych przed zmianą obowiązuje wersja z dnia zlecenia.</li>
+</ol>
+<h2>14. Postanowienia końcowe</h2>
 <p>Do umów zawieranych w Serwisie stosuje się prawo polskie, z zachowaniem ochrony przysługującej konsumentom na mocy bezwzględnie obowiązujących przepisów ich kraju zamieszkania. Konsument może skorzystać z pozasądowych metod rozwiązywania sporów.</p>
 </div>
 
 <div id="en" hidden>
-<h1>Terms of service for the website and client panel</h1>
-<p class="muted">Version 5 · effective from 20 December 2026 (version 4: from 3 December 2026; version 3: from 27 November 2026; version 2: from 16 November 2026; version 1: from 16 October 2026)</p>
+<h1>ECU-Perfect terms of service</h1>
+<p class="muted">Version 6 · effective from 21 December 2026 (earlier versions: 5 – 20 December 2026; 4 – 3 December 2026; 3 – 27 November 2026; 2 – 16 November 2026; 1 – 16 October 2026)</p>
 
 <h2>1. General</h2>
-<p>These terms govern the use of the website ecu-perfect.pl and the client panel (the "Service") operated by ECU-Perfect. Contact: <a href="mailto:contact@ecu-perfect.pl">contact@ecu-perfect.pl</a>, tel. +48 603 601 786. A User is a person using the Service, in particular a person with an account in the client panel.</p>
-
+<ol>
+<li>These terms govern the use of the website ecu-perfect.pl, the client panel and the portal applications and their clients (the website and the applications and programs installed on the User's devices) – together the "Service" – operated by ECU-Perfect. Contact: <a href="mailto:contact@ecu-perfect.pl">contact@ecu-perfect.pl</a>, tel. +48 603 601 786.</li>
+<li>A User is a person using the Service, in particular a person with an account.</li>
+</ol>
 <h2>2. Technical requirements</h2>
-<p>To use the panel you need: a device with internet access, an up-to-date browser with JavaScript enabled, and an e-mail address.</p>
-
+<p>A device with internet access, an up-to-date browser or an application client provided in the Service, an e-mail address and – for functions that communicate with a vehicle – a suitable diagnostic interface.</p>
 <h2>3. Account</h2>
-<ul>
-  <li>Creating an account is free and requires acceptance of these Terms and the Privacy Policy.</li>
-  <li>The User protects their login data and does not share it. An account belongs to one person.</li>
-  <li>The User can delete the account at any time in the panel. Deleting the account permanently deletes the User's files, and access to them will no longer be possible. Data in the applications (gearbox editor, mappack converter) stops being available immediately and is permanently erased from the server within 30 days at the latest; during that time only the administrator has access.</li>
-</ul>
-
-<h2>4. Services</h2>
-<ul>
-  <li><b>Automatic services</b> (e.g. high-pressure fuel sensor adaptation, boost sensor adaptation, DTC error disabling) are performed automatically on a file uploaded by the User. A description of each service is available in the panel.</li>
-  <li><b>Individual services</b> (e.g. a modification tailored to the customer's requirements) are provided on order: ECU-Perfect gives a quote and, once the User accepts it, performs the service and provides the result file in the panel. Communication takes place in the thread attached to the order.</li>
-  <li>ECU-Perfect may refuse to perform a service or order, in particular when the file is not supported or the service would violate the law.</li>
-</ul>
-
-<h2>5. User files</h2>
-<ul>
-  <li>The User declares that they have the right to use the uploaded file. The maximum file size is 10 MB and the maximum number of files per account is 20.</li>
-  <li>Files are private. They are accessible to the User and to the Service administrator (to provide services and for security).</li>
-  <li>The Service is not meant for archiving. The User should keep their own copies of their files.</li>
-  <li>Uploading unlawful or harmful content (e.g. malware) is prohibited.</li>
-</ul>
-
-<h2>6. Nature of the result and risk</h2>
-<ul>
-  <li>Services are provided at the User's own risk. ECU-Perfect does not guarantee that the result will suit a specific vehicle or the User's expectations.</li>
-  <li>The result file does not have a recalculated checksum. The User ensures it is recalculated (by the device used to write the file to the ECU, or with their own tool) before writing to the ECU.</li>
-  <li>Before writing to the ECU the User makes a copy of the original file and checks the result.</li>
-  <li>Disabling an error hides the symptom; it does not remove the cause of the fault.</li>
-</ul>
-
-<h2>7. Intended use of the services and compliance with the law</h2>
-<ul>
-  <li>Software modification services concerning environmental protection and exhaust after-treatment systems (including DPF, GPF, EGR, AdBlue, catalytic converters, NOx sensors) and power-increase services (e.g. Stage 1, Stage 2) and speed limit raising are intended exclusively for vehicles used in motorsport, on closed race tracks or off public roads (off-road).</li>
-  <li>The User is responsible for ensuring that the modification and the way the vehicle is used comply with applicable regulations (including those on type approval, exhaust emissions, environmental protection and road-worthiness). By ordering such a service, the User declares that the vehicle will not be used on public roads in breach of the law.</li>
-</ul>
-
-<h2>8. Payments and coins</h2>
-<p>Currently the services in the Service are provided free of charge. In the future services may be paid (in coins or in zloty); the price will be shown before a service is ordered, and a change does not apply to orders placed earlier. Quotes for individual services are given in coins.</p>
-
-<h2>9. Rules of use, limits and account blocking</h2>
-<p>Actions disrupting the Service are prohibited, including automated or mass uploading, deleting files and sending messages. The Service applies limits (number of files, operations over time and open orders). An account that violates the rules or exceeds the limits may be blocked (also automatically). A blocked account has no access to the portal's applications (the application then shows a message that the account is blocked by the portal staff). To have an account unblocked write to <a href="mailto:contact@ecu-perfect.pl">contact@ecu-perfect.pl</a>.</p>
-
-<p><b>Common rules for all portal applications (sections 9a–9g):</b></p>
-<ul>
-  <li><b>Test versions.</b> Applications provided free of charge are test versions. ECU-Perfect does not guarantee their availability, continuity of operation, preservation of data or unchanged functionality, and may at any time, also without notice, change, restrict, switch off or remove them (entirely, for selected accounts or in selected functions), including changing limits and available formats.</li>
-  <li><b>Own responsibility.</b> The results of the applications are auxiliary and may contain errors. The User checks the result before use and uses the applications at their own risk; sections 6, 7 and 10 apply.</li>
-  <li><b>Data and projects.</b> Projects, cars, logs and files in the applications are private and assigned to the account; the User and the Service administrator have access. The User uploads only data and files they have the right to use, and agrees to their being stored on the ECU-Perfect server in order to perform the service (details in the Privacy Policy). Data deleted by the User becomes unavailable immediately and is physically erased after 30 days (during that time the administrator can restore it).</li>
-  <li><b>Limits.</b> The applications apply limits (including the number of projects, storage, file size and operations per day), which may change; the current limits are shown in the application.</li>
-  <li><b>Prohibited.</b> Automated or mass uploading, exporting and downloading of data, automatic data collection (scraping), reconstructing the structure of databases, passing application data to third parties, and using the applications to build databases or services competing with ECU-Perfect are prohibited. Map databases, map identifiers and descriptions and other data provided in the applications are the property of ECU-Perfect (or its licensors) and are protected by law. A violation may result in the account being blocked and claims being pursued.</li>
-  <li><b>Declarations in the application.</b> Before an action of increased risk (e.g. loading a file into a vehicle, writing to a controller, a measurement, logging in the vehicle) the application asks for a separate declaration, which the User makes before the action is performed.</li>
-  <li><b>Trademarks.</b> WinOLS, TunerPro, BMW and other program and brand names are marks of their owners; ECU-Perfect is not affiliated with them.</li>
-</ul>
-
-
-<h2>9a. Gearbox editor</h2>
-<ul>
-  <li>Editing of gearbox controller files: projects, versions and setting profiles. Some options (e.g. some export formats) are unavailable in the test version. The result (the file after the changes) requires the User's own check and checksum recalculation (sections 6 and 7).</li>
-  <li>Exported data may contain a provenance mark and an export number (an identifier for accountability and database protection). Removing or modifying this mark is prohibited.</li>
-</ul>
-
-<h2>9b. Mappack converter</h2>
-<ul>
-  <li>Converts mappacks (map lists) uploaded by the User between the formats used in WinOLS and TunerPro (including KP, CSV, XDF, A2L). The availability of export formats depends on the account's permissions.</li>
-  <li>ECU-Perfect does not guarantee the completeness of the result or its compatibility with a given program or control unit; the User checks the result in the target program.</li>
-</ul>
-
-<h2>9c. Mappack &amp; Mod Transfer – to another software</h2>
-<ul>
-  <li>Helps transfer a mappack and the changes made by a tuner (the mod) from an old version of the controller software to a new one, based on files uploaded by the User (including OLS, bin, KP, CSV, A2L, XDF).</li>
-  <li>The transfer result is <b>auxiliary</b>, is produced automatically and may contain errors (wrong map addresses, changes not transferred or transferred incorrectly); it is not a file to be loaded blindly. The User always checks the mappack and the modified file in a program (e.g. WinOLS), compares them with the original and, where needed, recalculates the checksums. Loading an unchecked file may damage the controller or the engine. The application warns about uncertain items but does not assess the purpose of use; the User decides which changes to transfer and is responsible for their compliance with the law (including on exhaust emissions and speed limits). When creating a project the User confirms this in a separate declaration.</li>
-  <li>Functions using artificial intelligence (AI) are optional and off by default; enabling them in a project requires ticking the option and giving the consent described in the Privacy Policy. AI results are suggestions to be checked and may be wrong; when AI is unavailable (e.g. a failure or an exhausted budget), the transfer is performed without AI.</li>
-  <li>The User may voluntarily send feedback on the result and a problem report with technical data of the project. Anonymous technical data from feedback and reports (without files, account and project identifier) may be used to improve the application. A problem report can always also be submitted from the portal panel, without giving any additional consents.</li>
-</ul>
-
-<h2>9d. BMW Sport Display Calibration</h2>
-<ul>
-  <li>Changes the scale (range) of the SPORT power and torque gauges in BMW controller files (including MG1, MEVD17, MD1, EDC17) uploaded by the User; it does not change other torque and power limits. For some software versions support is partial, which the application indicates.</li>
-  <li>The application does not calculate or correct the checksum: the User corrects it in software with checksum support for the given controller or in a loading tool that does it automatically. The scale of each code may be increased by at most 100% relative to the original. After loading, the User checks the gauges in the vehicle; for partially supported versions a correction may be needed. When creating a project the User confirms this in a separate declaration.</li>
-</ul>
-
-<h2>9e. DynoPerfect – GPS-based road dyno</h2>
-<ul>
-  <li>Estimates engine power and torque and measures acceleration times from data of a GPS receiver (currently Dragy) sent by the User. In the test version charts and PDF reports carry a watermark, and the number of saved measurements is limited (e.g. per day and in total).</li>
-  <li>The User can enable sharing of a chosen measurement session with another person (comparison): the person with the code sees the session results and the vehicle data and photo, without the place and account data; the code can be switched off or replaced with a new one (the previous one stops working).</li>
-  <li>The results are an estimate from GPS data (they depend on mass, road slope, wind and signal quality, among other things) and do not replace a chassis dyno. The User takes measurements only in safe conditions and in accordance with the law, preferably on a closed track or a section closed to traffic, and does not operate the application in a way that endangers driving safety. The User confirms this in a separate declaration before the first measurement.</li>
-  <li>For the atmospheric correction the server fetches weather data from an external provider, passing it rounded coordinates and the time of the measurement (details in the Privacy Policy).</li>
-</ul>
-
-<h2>9f. TCU Settings Editor turbolamik</h2>
-<ul>
-  <li>Used to read, edit and write the calibration of a gearbox controller (for selected gearboxes). Communication with the controller takes place in the User's browser; the server does not write to the controller and only stores projects, declarations and a record of the write operations performed.</li>
-  <li>When the User selects their own definition file (XDF or ADX), they declare that they have the right to use it; the file is stored together with the project, does not enter the Service library, and may be downloaded by the project owner and the administrator.</li>
-  <li>Before the first write to the controller the User declares that: they take full responsibility for the write, the file matches the vehicle and the controller software version, they made a backup (read) before writing, they ensure stable power and do not interrupt the write, they do not drive during the write, and they are aware of the risk of damaging the controller. The application blocks a write when the software version does not match.</li>
-</ul>
-
-<h2>9g. LogPerfect</h2>
-<ul>
-  <li>Used to record, view, compare and export to CSV logs of engine and controller operating parameters (live data) read from the vehicle through an adapter (browser, Windows program, Android app). The application reads data from the vehicle and does not write to controllers (except for the fault-code clearing function described below, if it is made available). Logs may contain vehicle data and, if the User records it, GPS location.</li>
-  <li>Sharing by link: the User can enable a link to a chosen log. Anyone with the link will see that log (without account data) and, if the User allows it, can also attach its data to their own measurement in DynoPerfect and download the log as CSV. The link can be revoked at any time; revoking blocks access, including in measurements the log was attached to. The User is responsible for choosing the people they give the link to.</li>
-  <li>The User records logs only in safe conditions and in accordance with the law and does not operate the application in a way that endangers driving safety; the User confirms this in a separate declaration before the first logging.</li>
-  <li>If a function for clearing fault codes (DTC) is made available, it changes the state of the vehicle's controller. The User uses it knowing what is being cleared and makes a separate declaration before using it; cleared codes may return if the fault has not been fixed.</li>
-</ul>
-
-<h2>10. Liability</h2>
-<ul>
-  <li>ECU-Perfect is liable on the terms set out by law. To the extent permitted by law, it is not liable for damage resulting from using the result contrary to these Terms or regulations, from the lack of a recalculated checksum, or from technical interruptions in the Service.</li>
-  <li><b>Free services</b> (including automatic file processing while it is free of charge) are provided "as is", with no guarantee of a particular result. To the extent permitted by law, ECU-Perfect is not liable for costs, damage or faults resulting from their use. Reports concerning free services are handled under section 11, without any guarantee of repair or reimbursement.</li>
-  <li><b>Users who are not consumers</b> (in particular companies, workshops and car service centres): ECU-Perfect's liability for non-performance or improper performance of services, warranty and guarantee, including damage to control units or vehicles, is limited to the fee paid for the given service (and excluded for free services). ECU-Perfect is not liable for lost profits or indirect damage. These limitations do not apply to damage caused intentionally.</li>
-  <li>These Terms do not exclude consumer rights arising from mandatory provisions of law.</li>
-</ul>
-
-<h2>11. Complaints</h2>
+<ol>
+<li>Creating an account is free and requires accepting the Terms of service and the Privacy policy.</li>
+<li>An account belongs to one person; the User protects the login data and does not share it.</li>
+<li>The User may delete the account in the panel at any time. Account data becomes unavailable immediately and is permanently deleted within 30 days at the latest.</li>
+</ol>
+<h2>4. Services and applications</h2>
+<ol>
+<li>The Service provides automatic services, individual services performed to order (after a quote is accepted) and applications that allow, among others, file processing, reading, writing and modifying controller data, measurements and recording and analysing vehicle data.</li>
+<li>The scope of functions, supported formats and limits are described by each application or service. ECU-Perfect may change, limit, disable or remove them – entirely, in selected functions or for selected accounts – also without notice.</li>
+<li>ECU-Perfect may refuse to perform a service, in particular when a file is not supported or the service would break the law.</li>
+</ol>
+<h2>5. User data and files</h2>
+<ol>
+<li>The User uploads only data and files they are entitled to and does not include personal data in them.</li>
+<li>Data and files are private and linked to the account; they are available to the User and the Service administrator (to provide the services and for security).</li>
+<li>If the User shares data with another person (e.g. by a link or a code), the User alone decides who receives it and may revoke sharing at any time.</li>
+<li>The Service is not an archive; the User keeps their own copies. Data deleted by the User becomes unavailable immediately and is permanently erased after 30 days.</li>
+<li>Uploading unlawful or harmful content is prohibited.</li>
+</ol>
+<h2>6. Test versions and risk</h2>
+<ol>
+<li>All programs, applications and services of the portal provided free of charge are test versions. They are used solely at the user's own risk; to the extent permitted by law, the Service Provider is not liable for the consequences of their use, in particular for damage to controllers or vehicles or loss of data.</li>
+<li>Results are auxiliary and may contain errors. Before writing to a controller the User makes a copy of the original, checks the result and its compatibility with the vehicle and ensures a correct checksum.</li>
+<li>The User performs actions in the vehicle (writing to a controller, measurements, data recording) only in safe conditions, in accordance with the law and never in a way that endangers road safety.</li>
+</ol>
+<h2>7. Intended use and compliance with the law</h2>
+<ol>
+<li>Modifications of emission control and exhaust aftertreatment systems, power increases and speed limits are intended only for lawful use: for vehicles used in motorsport, on closed tracks or off public roads, or in countries whose law permits such modifications.</li>
+<li>The User is responsible for the compliance of the modifications and the use of the vehicle with the law applicable where the vehicle is used.</li>
+</ol>
+<h2>8. Rules of use, protection of Service data and account blocking</h2>
+<ol>
+<li>Prohibited are: actions disrupting the Service, automated or mass uploading, downloading and exporting of data, scraping, reconstructing database structures, passing Service data to third parties and building databases or competing services based on it.</li>
+<li>Databases, map descriptions and identifiers and other data provided in the Service are protected by law and belong to ECU-Perfect or its licensors. Exported data may contain a mark of origin; removing or changing it is prohibited.</li>
+<li>The Service applies limits shown in the applications. An account breaking the rules or limits may be blocked (also automatically); a blocked account has no access to the applications. Unblocking: <a href="mailto:contact@ecu-perfect.pl">contact@ecu-perfect.pl</a>.</li>
+<li>Program and brand names belong to their owners; ECU-Perfect is not affiliated with them.</li>
+</ol>
+<h2>9. Liability</h2>
+<ol>
+<li>ECU-Perfect bears no liability whatsoever for the use of services, programs and applications provided free of charge, to the extent permitted by law (point 6).</li>
+<li>For a paid service ECU-Perfect is liable under the law and, towards businesses, up to the amount paid for that service.</li>
+<li>These terms do not exclude consumer rights under mandatory law or liability for damage caused intentionally.</li>
+</ol>
+<h2>10. Complaints</h2>
 <p>Complaints about the Service or services can be sent to <a href="mailto:contact@ecu-perfect.pl">contact@ecu-perfect.pl</a>, describing the problem and giving the account e-mail address. ECU-Perfect handles a complaint within 14 days of receiving it.</p>
-
-<h2>12. Withdrawal from the contract (consumers)</h2>
+<h2>11. Withdrawal from the contract (consumers)</h2>
 <p>A consumer who concluded a distance contract may withdraw from it within 14 days without giving a reason, subject to exceptions provided by law. The right of withdrawal expires, among others, after the service has been fully performed if the consumer was informed of this and expressly requested that performance begin before the end of the withdrawal period. For paid services this information and consent will be presented before ordering.</p>
-
-<h2>13. Personal data</h2>
-<p>The processing of personal data is described in the <a href="polityka-prywatnosci.html">Privacy Policy</a>.</p>
-
-<h2>14. Changes to the Terms</h2>
-<p>ECU-Perfect may change the Terms for important reasons (e.g. changes in law, scope of services or security). It will announce the change in the Service 7 days in advance. For services ordered before the change the version in force on the date of the order applies.</p>
-
-<h2>15. Final provisions</h2>
+<h2>12. Personal data</h2>
+<p>The processing of personal data is described in the <a href="polityka-prywatnosci.html">Privacy policy</a>.</p>
+<h2>13. Acceptance and changes of the documents</h2>
+<ol>
+<li>Using the applications requires one acceptance of the Terms of service and the Privacy policy per account – it applies in all applications and their clients.</li>
+<li>Versions are numbered X.Y. A change of the major version (X) changes rights or obligations and requires renewed acceptance at the next start of an application; it is announced in the Service 7 days in advance. An X.Y change (editorial, not changing rights and obligations) requires no acceptance.</li>
+<li>Services ordered before a change are governed by the version in force on the day of the order.</li>
+</ol>
+<h2>14. Final provisions</h2>
 <p>Polish law applies to contracts concluded in the Service, subject to the protection granted to consumers by mandatory provisions of the law of their country of residence. A consumer may use out-of-court dispute resolution methods.</p>
 </div>
 

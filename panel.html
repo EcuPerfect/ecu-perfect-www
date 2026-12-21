@@ -272,8 +272,7 @@
   function buildTerms() {
     var t = $('termsText'); t.textContent = '';
     var l = legalLinks();
-    t.appendChild(document.createTextNode(tr('Akceptuję ', 'I accept the '))); t.appendChild(l[0]);
-    t.appendChild(document.createTextNode(tr(' i ', ' and the '))); t.appendChild(l[1]); t.appendChild(document.createTextNode('.'));
+    fillLegalText(t, l);
     var n = $('authNote'); n.textContent = '';
     var l2 = legalLinks();
     n.appendChild(document.createTextNode(tr('Korzystając z panelu, akceptujesz ', 'By using the panel you accept the '))); n.appendChild(l2[0]);
@@ -286,16 +285,47 @@
     var l = legalLinks(); l[0].target = '_self'; l[1].target = '_self'; l[1].textContent = tr('Polityka prywatności', 'Privacy policy');
     d.appendChild(l[0]); d.appendChild(document.createTextNode(' · ')); d.appendChild(l[1]); f.appendChild(d);
   }
-  function rememberTerms(method) { try { localStorage.setItem('ecup_terms', JSON.stringify({ v: 'v1', method: method })); } catch (e) {} }
+  // one legal acceptance per account (terms + privacy policy, major version) – ZASADY §M, decision 2026-12-21
+  function fillLegalText(t, l) {
+    t.appendChild(document.createTextNode(tr('Akceptuję ', 'I accept the '))); t.appendChild(l[0]);
+    t.appendChild(document.createTextNode(tr(' i ', ' and the '))); t.appendChild(l[1]);
+    t.appendChild(document.createTextNode(tr(' oraz oświadczam, że korzystam z aplikacji na własną odpowiedzialność', ' and declare that I use the applications at my own risk')));
+  }
+  function legalReturn() {
+    var m = /[#&]return=([^&]*)/.exec(location.hash || ''); if (!m) return '';
+    var u = ''; try { u = decodeURIComponent(m[1]); } catch (e) { return ''; }
+    return /^https:\/\/([a-z0-9-]+\.)*ecu-perfect\.pl(\/|$)/i.test(u) ? u : '';
+  }
+  async function legalStatus() {
+    var r = await sb.rpc('my_legal_status');
+    return r.error || !r.data ? null : r.data;   // null = function missing or portal error: never block
+  }
+  async function legalFlow(uid) {
+    var fresh = recordTerms(uid);
+    var st = await legalStatus(); if (!st) return;
+    if (!st.ok && fresh) { var a = await sb.rpc('accept_legal', { p_version: st.legal_required_version, p_client: 'web' }); if (!a.error && a.data) st = a.data; }
+    if (st.ok) { var back = /[#&]legal/.test(location.hash || '') ? legalReturn() : ''; if (back) location.href = back; return; }
+    var p = document.createElement('p');
+    p.appendChild(document.createTextNode(tr('Aby korzystać z aplikacji ECU-Perfect, zaakceptuj aktualne dokumenty (wersja ', 'To use the ECU-Perfect applications, accept the current documents (version ') + st.legal_required_version + ').'));
+    var ack = document.createElement('span'); fillLegalText(ack, legalLinks());
+    var ok = await confirmBox({ title: tr('Regulamin i polityka prywatności', 'Terms of service and privacy policy'), lines: [p], ack: ' ', ok: tr('Akceptuję', 'I accept'), cancel: tr('Później', 'Later'), ackNode: ack });
+    if (!ok) return;
+    var r = await sb.rpc('accept_legal', { p_version: st.legal_required_version, p_client: 'web' });
+    if (r.error) { alertLegal(); return; }
+    var back2 = legalReturn(); if (back2) location.href = back2;
+  }
+  function alertLegal() { confirmBox({ title: tr('Błąd', 'Error'), lines: [tr('Nie udało się zapisać akceptacji. Spróbuj ponownie później.', 'Could not save the acceptance. Try again later.')], cancel: 'OK' }); }
+  function rememberTerms(method) { try { localStorage.setItem('ecup_terms', JSON.stringify({ v: 'v6', method: method, ack: mode === 'up' && $('termsChk').checked })); } catch (e) {} }
   function recordTerms(uid) {
     var raw = null;
     try { raw = localStorage.getItem('ecup_terms'); localStorage.removeItem('ecup_terms'); } catch (e) {}
-    if (!raw) return;
-    var m = 'unknown'; try { m = JSON.parse(raw).method || m; } catch (e) {}
+    if (!raw) return false;
+    var m = 'unknown', ack = false; try { var j = JSON.parse(raw); m = j.method || m; ack = !!j.ack; } catch (e) {}
     sb.from('consents').insert([
-      { user_id: uid, kind: 'terms', version: 'v1', details: { method: m } },
-      { user_id: uid, kind: 'privacy', version: 'v1', details: { method: m } }
+      { user_id: uid, kind: 'terms', version: 'v6', details: { method: m } },
+      { user_id: uid, kind: 'privacy', version: 'v6', details: { method: m } }
     ]);
+    return ack;   // true only when the v6 checkbox was ticked at registration
   }
   function needTerms() {
     if (mode === 'up' && !$('termsChk').checked) {
@@ -312,7 +342,7 @@
       var b = $('mBody'); b.innerHTML = '';
       o.lines.forEach(function (l) { if (l && l.nodeType) { b.appendChild(l); return; } var p = document.createElement('p'); p.textContent = l; b.appendChild(p); });
       $('mAckRow').className = o.ack ? 'chk' : 'chk hidden';
-      $('mAck').checked = false; $('mAckText').textContent = o.ack || '';
+      $('mAck').checked = false; $('mAckText').textContent = o.ackNode ? '' : (o.ack || ''); if (o.ackNode) $('mAckText').appendChild(o.ackNode);
       $('mOk').className = o.ok ? '' : 'hidden'; $('mOk').textContent = o.ok || ''; $('mOk').disabled = !!o.ack;
       $('mCancel').textContent = o.cancel;
       $('modal').className = 'modal';
@@ -344,7 +374,7 @@
     loggedIn = !!session;
     $('authBox').className = session ? 'card hidden' : 'card';
     $('appBox').className = session ? '' : 'hidden';
-    if (session) { recordTerms(session.user.id); $('who').textContent = session.user.email; checkAdmin(); startTickets(); loadSettings(); loadDownloads(); }
+    if (session) { legalFlow(session.user.id); $('who').textContent = session.user.email; checkAdmin(); startTickets(); loadSettings(); loadDownloads(); }
     else { isAdmin = false; mySet = []; myDl = []; $('adminLink').className = 'hidden'; $('portalVer').className = 'small hidden'; }
     buildTexts();
   }
