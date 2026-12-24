@@ -80,4 +80,14 @@ window.ECUP_APPS = [
     api: 'https://logperfect.ecu-perfect.pl/api/v1/op',
     meta: 'https://logperfect.ecu-perfect.pl/api/v1/meta'
   }
+  // TrackPerfect (id track, port 8018): lap timing. Tile added 2026-12-24, administrators only (Przemek); placeholder server 0.1.0.
+  ,{
+    id: 'track',
+    name: { pl: 'TrackPerfect', en: 'TrackPerfect' },
+    desc: { pl: 'Pomiar czasów na torze', en: 'Lap timing on track' },
+    url: 'https://track.ecu-perfect.pl/',
+    api: '',
+    meta: 'https://track.ecu-perfect.pl/api/v1/meta',
+    adminOnly: true
+  }
 ];
