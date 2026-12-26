@@ -1493,7 +1493,8 @@
     $('apMeta').value = a.meta_url || ''; $('apIcon').value = a.icon_url || ''; $('apApk').value = a.apk_package || '';
   }
   var lpNodes = [], lpOpen = null;   // lpOpen: {node id, mode: 'folder'|'app'|'edit'} = inline form shown under that row
-  function lpTitle(n) { return n.kind === 'app' ? (n.app_title_pl || n.app_id) : (n.title_pl || n.id); }
+  // app tile: own title on this tile (override) wins over the registry title
+  function lpTitle(n) { return n.kind === 'app' ? (n.title_pl ? n.title_pl + ' (' + (n.app_title_pl || n.app_id) + ')' : (n.app_title_pl || n.app_id)) : (n.title_pl || n.id); }
   function lpSlug(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40); }
   async function lpSave(n, changes) {
     var p = Object.assign({ id: n.id, parent_id: n.parent_id, kind: n.kind, app_id: n.app_id, title_pl: n.title_pl, title_en: n.title_en,
@@ -1588,7 +1589,16 @@
       var a = regApps.find(function (x) { return x.id === n.app_id; }) || {};
       var info = document.createElement('div'); info.className = 'small'; info.style.margin = '8px 0';
       info.textContent = 'Aplikacja: ' + (a.title_pl || n.app_id) + ' (' + n.app_id + ')' + (a.status && a.status !== 'active' ? ' – ZAWIESZONA' : '') +
-        '. Tytuł i opis kafelka bierze się z rejestru aplikacji (zakładka Aplikacje).'; d.appendChild(info);
+        '. Tytuł i opis kafelka bierze się z rejestru aplikacji (zakładka Aplikacje); poniżej możesz nadać temu jednemu kafelkowi własny tekst – puste pola = tekst z rejestru.'; d.appendChild(info);
+      var fo = {}; [['title_pl', 'Własny tytuł PL'], ['title_en', 'Własny tytuł EN'], ['sub_pl', 'Własny podtytuł PL'], ['sub_en', 'Własny podtytuł EN'], ['desc_pl', 'Własny opis PL'], ['desc_en', 'Własny opis EN']]
+        .forEach(function (x) { var p = lpField(x[1], n[x[0]]); d.appendChild(p[0]); d.appendChild(p[1]); fo[x[0]] = p[1]; });
+      var row3 = document.createElement('div'); row3.className = 'filters'; row3.style.margin = '8px 0';
+      row3.appendChild(btn('Zapisz kafelek', '', async function () {
+        var ch = {}; Object.keys(fo).forEach(function (k) { ch[k] = fo[k].value; });
+        if (await lpSave(n, ch)) { say('lpMsg', 'Zapisano kafelek.'); loadLaunchpadAdm(); } }));
+      row3.appendChild(btn('Przywróć tekst z rejestru', 'ghost', async function () {
+        if (await lpSave(n, { title_pl: '', title_en: '', sub_pl: '', sub_en: '', desc_pl: '', desc_en: '' })) { say('lpMsg', 'Kafelek używa tekstu z rejestru.'); loadLaunchpadAdm(); } }));
+      d.appendChild(row3);
       var row2 = document.createElement('div'); row2.className = 'filters';
       row2.appendChild(lpFolderSelect('przenieś do…', [n.parent_id], async function (to) {
         if (lpNodes.some(function (x) { return x.parent_id === to && x.app_id === n.app_id; })) { say('lpMsg', 'Ta aplikacja już jest w wybranym folderze.', true); loadLaunchpadAdm(); return; }
