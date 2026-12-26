@@ -70,7 +70,7 @@
     <button type="button" class="tabBtn ghost" data-tab="tok">Tokeny</button>
     <button type="button" class="tabBtn ghost" data-tab="msg">Wiadomości</button>
     <button type="button" class="tabBtn ghost" data-tab="app">Aplikacje</button>
-    <button type="button" class="tabBtn ghost" data-tab="lp">Launchpad</button>
+    <button type="button" class="tabBtn ghost" data-tab="lp">Pulpit</button>
   </div>
   <div class="filters" style="margin-top:14px">
     <button type="button" class="sm ghost" id="xAll">Eksport wszystkich tabel (ZIP)</button>
@@ -358,19 +358,9 @@
     </details>
   </div>
   <div id="tab_lp" class="card hidden">
-    <p class="small">Układ kafelków w panelu. Zawartość „Panel” (root) widać od razu; folder to kafelek, po kliknięciu jego zawartość. Najwyżej 2 poziomy folderów. Puste foldery i aplikacje bez dostępu są dla użytkownika niewidoczne. Usunięcie folderu przenosi jego zawartość poziom wyżej.</p>
-    <div id="lpTree" style="margin:8px 0"></div>
-    <details class="addbox" style="margin-top:12px"><summary>Dodaj folder / aplikację do folderu</summary>
-      <div class="filters" style="margin-top:10px">
-        <select id="lpParent"></select>
-        <select id="lpKind"><option value="folder">folder</option><option value="app">aplikacja</option></select>
-        <select id="lpApp"></select>
-        <input id="lpId" placeholder="id folderu, np. pl.ecuperfect.tuning (puste = automatyczne)" style="min-width:300px">
-        <input id="lpSort" placeholder="kolejność" style="width:90px">
-      </div>
-      <div class="filters"><input id="lpTpl" placeholder="tytuł PL (folder)" style="min-width:220px"><input id="lpTen" placeholder="tytuł EN (folder)" style="min-width:220px"><input id="lpSpl" placeholder="podtytuł PL" style="min-width:200px"><input id="lpSen" placeholder="podtytuł EN" style="min-width:200px"></div>
-      <div class="filters"><input id="lpDpl" placeholder="opis PL" style="min-width:320px"><input id="lpDen" placeholder="opis EN" style="min-width:320px"><button type="button" class="sm" id="lpAdd">Dodaj</button><span id="lpMsg" class="small"></span></div>
-    </details>
+    <p class="small">Pulpit = kafelki w panelu po zalogowaniu. Zawartość „Panel” widać od razu; folder to kafelek, po kliknięciu jego zawartość. Najwyżej 2 poziomy folderów. Ta sama aplikacja może być w kilku miejscach („kopiuj do…”). Puste foldery i aplikacje bez dostępu są dla użytkownika niewidoczne. Usunięcie folderu przenosi jego zawartość poziom wyżej.</p>
+    <div style="display:flex;gap:16px;flex-wrap:wrap;margin:8px 0"><div id="lpTree" style="flex:1 1 320px;min-width:280px;border:1px solid #262633;border-radius:8px;padding:8px"></div><div id="lpDetail" style="flex:2 1 420px;min-width:320px;border:1px solid #262633;border-radius:8px;padding:12px"></div></div>
+    <div id="lpMsg" class="msg"></div>
     <div class="filters" style="margin-top:14px"><input id="lpPrevEmail" placeholder="e-mail konta – podgląd, co widzi" style="min-width:260px"><button type="button" class="sm ghost" id="lpPrev">Podgląd</button></div>
     <pre id="lpPrevOut" class="small" style="white-space:pre-wrap"></pre>
   </div>
@@ -1502,60 +1492,165 @@
     $('apDpl').value = a.desc_pl || ''; $('apDen').value = a.desc_en || ''; $('apUrl').value = a.url || ''; $('apApi').value = a.api_url || '';
     $('apMeta').value = a.meta_url || ''; $('apIcon').value = a.icon_url || ''; $('apApk').value = a.apk_package || '';
   }
-  var lpNodes = [];
-  function lpTitle(n) { return n.kind === 'app' ? (n.app_title_pl || n.app_id) + ' [aplikacja]' : (n.title_pl || n.id) + (n.kind === 'folder' ? ' [folder]' : ' [link]'); }
+  var lpNodes = [], lpOpen = null;   // lpOpen: {node id, mode: 'folder'|'app'|'edit'} = inline form shown under that row
+  function lpTitle(n) { return n.kind === 'app' ? (n.app_title_pl || n.app_id) : (n.title_pl || n.id); }
+  function lpSlug(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40); }
   async function lpSave(n, changes) {
     var p = Object.assign({ id: n.id, parent_id: n.parent_id, kind: n.kind, app_id: n.app_id, title_pl: n.title_pl, title_en: n.title_en,
       sub_pl: n.sub_pl, sub_en: n.sub_en, desc_pl: n.desc_pl, desc_en: n.desc_en, icon_url: n.icon_url, link_path: n.link_path, sort: n.sort }, changes);
     var x = await sb.rpc('admin_node_save', { p: p });
     if (x.error) { say('lpMsg', x.error.message, true); return false; }
-    return true;
+    say('lpMsg', ''); return true;
+  }
+  function lpInp(ph, val, w) { var i = document.createElement('input'); i.placeholder = ph; i.value = val || ''; i.style.minWidth = (w || 180) + 'px'; return i; }
+  function lpFolderForm(parent, node) {   // add (node = null) or edit a folder
+    var box = document.createElement('div'); box.className = 'filters'; box.style.cssText = 'margin:4px 0 10px;padding:10px;border:1px solid #262633;border-radius:8px';
+    var tpl = lpInp('nazwa PL', node && node.title_pl), ten = lpInp('nazwa EN', node && node.title_en), spl = lpInp('podtytuł PL', node && node.sub_pl),
+        sen = lpInp('podtytuł EN', node && node.sub_en), dpl = lpInp('opis PL', node && node.desc_pl, 260), den = lpInp('opis EN', node && node.desc_en, 260);
+    [tpl, ten, spl, sen, dpl, den].forEach(function (i) { box.appendChild(i); });
+    box.appendChild(btn(node ? 'Zapisz' : 'Dodaj folder', '', async function () {
+      if (!tpl.value.trim() || !ten.value.trim()) { say('lpMsg', 'Folder wymaga nazwy PL i EN.', true); return; }
+      var ch = { title_pl: tpl.value, title_en: ten.value, sub_pl: spl.value, sub_en: sen.value, desc_pl: dpl.value, desc_en: den.value };
+      var ok = node ? await lpSave(node, ch)
+                    : await lpSave({ id: 'pl.ecuperfect.' + (lpSlug(ten.value || tpl.value) || 'folder') + (lpNodes.some(function (x) { return x.id === 'pl.ecuperfect.' + lpSlug(ten.value || tpl.value); }) ? '_' + Date.now() % 10000 : ''),
+                                     parent_id: parent.id, kind: 'folder', sort: 100 }, ch);
+      if (ok) { lpOpen = null; loadLaunchpadAdm(); }
+    }));
+    box.appendChild(btn('Anuluj', 'ghost', function () { lpOpen = null; loadLaunchpadAdm(); }));
+    return box;
+  }
+  function lpAppForm(parent) {
+    var box = document.createElement('div'); box.className = 'filters'; box.style.cssText = 'margin:4px 0 10px;padding:10px;border:1px solid #262633;border-radius:8px';
+    var sel = document.createElement('select');
+    regApps.forEach(function (a) { var o = document.createElement('option'); o.value = a.id; o.textContent = a.title_pl + ' (' + a.id + ')' + (a.status !== 'active' ? ' – zawieszona' : ''); sel.appendChild(o); });
+    box.appendChild(sel);
+    box.appendChild(btn('Dodaj aplikację', '', async function () {
+      if (lpNodes.some(function (x) { return x.parent_id === parent.id && x.app_id === sel.value; })) { say('lpMsg', 'Ta aplikacja już jest w tym folderze.', true); return; }
+      if (await lpSave({ id: parent.id + '.' + sel.value, parent_id: parent.id, kind: 'app', app_id: sel.value, sort: 100 }, {})) { lpOpen = null; loadLaunchpadAdm(); }
+    }));
+    box.appendChild(btn('Anuluj', 'ghost', function () { lpOpen = null; loadLaunchpadAdm(); }));
+    return box;
+  }
+  // "Add element" like in a menu editor: the element is an application or a subfolder (subfolder only up to level 2)
+  function lpAddForm(parent) {
+    var wrap = document.createElement('div');
+    var pick = document.createElement('div'); pick.className = 'filters'; pick.style.margin = '4px 0';
+    var lab = document.createElement('span'); lab.className = 'small'; lab.textContent = 'Nowy element:'; pick.appendChild(lab);
+    var body = document.createElement('div');
+    function show(kind) {
+      body.innerHTML = ''; body.appendChild(kind === 'folder' ? lpFolderForm(parent, null) : lpAppForm(parent));
+      bA.className = 'sm' + (kind === 'app' ? '' : ' ghost'); bF.className = 'sm' + (kind === 'folder' ? '' : ' ghost');
+    }
+    var bA = btn('Aplikacja', '', function () { show('app'); });
+    var bF = btn('Podfolder', 'ghost', function () { show('folder'); });
+    pick.appendChild(bA);
+    if (parent.depth < 2) pick.appendChild(bF);
+    else { var nf = document.createElement('span'); nf.className = 'small'; nf.textContent = '(podfolder niedostępny – osiągnięto 2 poziomy)'; pick.appendChild(nf); }
+    wrap.appendChild(pick); wrap.appendChild(body); show('app');
+    return wrap;
+  }
+  function lpFolderSelect(label, exclude, fn) {
+    var sel = document.createElement('select');
+    var o0 = document.createElement('option'); o0.textContent = label; o0.value = ''; sel.appendChild(o0);
+    lpNodes.filter(function (f) { return f.kind === 'folder' && exclude.indexOf(f.id) < 0; }).forEach(function (f) {
+      var o = document.createElement('option'); o.value = f.id; o.textContent = '— '.repeat(f.depth) + (f.parent_id ? f.title_pl : 'Panel'); sel.appendChild(o); });
+    sel.onchange = function () { if (sel.value) fn(sel.value); };
+    return sel;
+  }
+  // master-detail editor: tree on the left (click = select, folders expand), details of the selected element on the right
+  var lpSel = null, lpExpanded = {};
+  function lpField(label, val, w) {
+    var l = document.createElement('label'); l.className = 'small'; l.style.cssText = 'display:block;margin:6px 0 2px'; l.textContent = label;
+    var i = document.createElement('input'); i.value = val || ''; i.style.width = '100%'; i.style.maxWidth = (w || 520) + 'px';
+    return [l, i];
+  }
+  function lpDetail() {
+    var d = $('lpDetail'); d.innerHTML = '';
+    var n = lpNodes.find(function (x) { return x.id === lpSel; }) || lpNodes.find(function (x) { return !x.parent_id; });
+    if (!n) return;
+    var h = document.createElement('h3'); h.style.margin = '0 0 4px'; h.textContent = (n.kind === 'folder' ? '📁 ' : '▫ ') + (n.parent_id ? lpTitle(n) : 'Panel'); d.appendChild(h);
+    var idl = document.createElement('div'); idl.className = 'small'; idl.textContent = n.parent_id ? 'id: ' + n.id : 'Folder główny – jego zawartość widać od razu po zalogowaniu'; d.appendChild(idl);
+    if (n.kind === 'folder' && n.parent_id) {
+      var f = {}; [['title_pl', 'Nazwa PL'], ['title_en', 'Nazwa EN'], ['sub_pl', 'Podtytuł PL'], ['sub_en', 'Podtytuł EN'], ['desc_pl', 'Opis PL'], ['desc_en', 'Opis EN'], ['icon_url', 'Obrazek https://… (opcjonalnie)']]
+        .forEach(function (x) { var p = lpField(x[1], n[x[0]]); d.appendChild(p[0]); d.appendChild(p[1]); f[x[0]] = p[1]; });
+      var row = document.createElement('div'); row.className = 'filters'; row.style.marginTop = '8px';
+      row.appendChild(btn('Zapisz folder', '', async function () {
+        if (!f.title_pl.value.trim() || !f.title_en.value.trim()) { say('lpMsg', 'Folder wymaga nazwy PL i EN.', true); return; }
+        var ch = {}; Object.keys(f).forEach(function (k) { ch[k] = f[k].value; });
+        if (await lpSave(n, ch)) { say('lpMsg', 'Zapisano folder.'); loadLaunchpadAdm(); }
+      }));
+      row.appendChild(lpFolderSelect('przenieś do…', [n.id, n.parent_id], async function (to) { if (await lpSave(n, { parent_id: to })) loadLaunchpadAdm(); else loadLaunchpadAdm(); }));
+      row.appendChild(btn('Usuń folder', 'ghost', async function () {
+        var x = await sb.rpc('admin_node_delete', { p_id: n.id }); if (x.error) { say('lpMsg', x.error.message, true); return; } lpSel = n.parent_id; loadLaunchpadAdm(); }));
+      d.appendChild(row);
+    }
+    if (n.kind === 'app') {
+      var a = regApps.find(function (x) { return x.id === n.app_id; }) || {};
+      var info = document.createElement('div'); info.className = 'small'; info.style.margin = '8px 0';
+      info.textContent = 'Aplikacja: ' + (a.title_pl || n.app_id) + ' (' + n.app_id + ')' + (a.status && a.status !== 'active' ? ' – ZAWIESZONA' : '') +
+        '. Tytuł i opis kafelka bierze się z rejestru aplikacji (zakładka Aplikacje).'; d.appendChild(info);
+      var row2 = document.createElement('div'); row2.className = 'filters';
+      row2.appendChild(lpFolderSelect('przenieś do…', [n.parent_id], async function (to) {
+        if (lpNodes.some(function (x) { return x.parent_id === to && x.app_id === n.app_id; })) { say('lpMsg', 'Ta aplikacja już jest w wybranym folderze.', true); loadLaunchpadAdm(); return; }
+        if (await lpSave(n, { parent_id: to })) loadLaunchpadAdm(); else loadLaunchpadAdm(); }));
+      row2.appendChild(lpFolderSelect('kopiuj do…', [n.parent_id], async function (to) {
+        if (lpNodes.some(function (x) { return x.parent_id === to && x.app_id === n.app_id; })) { say('lpMsg', 'Ta aplikacja już jest w wybranym folderze.', true); loadLaunchpadAdm(); return; }
+        if (await lpSave({ id: to + '.' + n.app_id, parent_id: to, kind: 'app', app_id: n.app_id, sort: 100 }, {})) say('lpMsg', 'Skopiowano skrót.'); loadLaunchpadAdm(); }));
+      row2.appendChild(btn('Usuń z folderu', 'ghost', async function () {
+        var x = await sb.rpc('admin_node_delete', { p_id: n.id }); if (x.error) { say('lpMsg', x.error.message, true); return; } lpSel = n.parent_id; loadLaunchpadAdm(); }));
+      d.appendChild(row2);
+      return;
+    }
+    // folder contents: order, open, add element
+    var h2 = document.createElement('h4'); h2.style.margin = '16px 0 6px'; h2.textContent = 'Zawartość'; d.appendChild(h2);
+    var kids = lpNodes.filter(function (x) { return x.parent_id === n.id; }).sort(function (p, q) { return p.sort - q.sort; });
+    if (!kids.length) { var em = document.createElement('div'); em.className = 'small'; em.textContent = 'Pusty – użytkownicy go nie widzą.'; d.appendChild(em); }
+    kids.forEach(function (k, i) {
+      var line = document.createElement('div'); line.style.cssText = 'display:flex;gap:6px;align-items:center;padding:3px 0;border-bottom:1px solid #1d1d27';
+      var t = document.createElement('a'); t.href = '#'; t.style.flex = '1'; t.textContent = (k.kind === 'folder' ? '📁 ' : '▫ ') + lpTitle(k);
+      t.onclick = function (ev) { ev.preventDefault(); lpSel = k.id; if (k.kind === 'folder') lpExpanded[k.id] = true; lpRender(); };
+      line.appendChild(t);
+      line.appendChild(btn('↑', 'ghost', async function () { if (i === 0) return; if (await lpSave(k, { sort: kids[i - 1].sort - 1 })) loadLaunchpadAdm(); }));
+      line.appendChild(btn('↓', 'ghost', async function () { if (i === kids.length - 1) return; if (await lpSave(k, { sort: kids[i + 1].sort + 1 })) loadLaunchpadAdm(); }));
+      d.appendChild(line);
+    });
+    var addRow = document.createElement('div'); addRow.style.marginTop = '10px';
+    addRow.appendChild(btn('+ Dodaj element', '', function () { addRow.innerHTML = ''; addRow.appendChild(lpAddForm(n)); }));
+    d.appendChild(addRow);
+  }
+  function lpRender() {
+    var el = $('lpTree'); el.innerHTML = '';
+    function row(n, depth) {
+      var line = document.createElement('div'); line.style.cssText = 'display:flex;gap:4px;align-items:center;padding:3px 4px;border-radius:6px;cursor:pointer;padding-left:' + (depth * 18 + 4) + 'px';
+      if (n.id === lpSel) line.style.background = '#262633';
+      var kids = lpNodes.filter(function (x) { return x.parent_id === n.id; }).sort(function (p, q) { return p.sort - q.sort; });
+      var tg = document.createElement('span'); tg.style.width = '14px'; tg.textContent = n.kind === 'folder' ? (kids.length ? (lpExpanded[n.id] ? '▾' : '▸') : '·') : '';
+      tg.onclick = function (ev) { ev.stopPropagation(); lpExpanded[n.id] = !lpExpanded[n.id]; lpRender(); };
+      line.appendChild(tg);
+      var t = document.createElement('span'); t.textContent = (n.kind === 'folder' ? '📁 ' : '▫ ') + (n.parent_id ? lpTitle(n) : 'Panel');
+      if (n.kind === 'folder') t.style.fontWeight = '700';
+      line.appendChild(t);
+      line.onclick = function () { lpSel = n.id; if (n.kind === 'folder') lpExpanded[n.id] = true; lpRender(); };
+      el.appendChild(line);
+      if (n.kind === 'folder' && lpExpanded[n.id]) kids.forEach(function (k) { row(k, depth + 1); });
+    }
+    var root = lpNodes.find(function (n) { return !n.parent_id; });
+    if (root) { lpExpanded[root.id] = true; if (!lpSel || !lpNodes.some(function (x) { return x.id === lpSel; })) lpSel = root.id; row(root, 0); }
+    lpDetail();
   }
   async function loadLaunchpadAdm() {
     if (!regApps.length) await loadRegApps();
-    var r = await sb.rpc('admin_launchpad'), el = $('lpTree'); el.innerHTML = '';
-    if (r.error) { el.textContent = 'Błąd: ' + r.error.message + ' (czy migracja 20261226000200 jest wgrana?)'; return; }
-    lpNodes = r.data;
-    var folders = lpNodes.filter(function (n) { return n.kind === 'folder'; });
-    var par = $('lpParent'); par.innerHTML = '';
-    folders.forEach(function (f) { if (f.depth < 2 || true) { var o = document.createElement('option'); o.value = f.id; o.textContent = '— '.repeat(f.depth) + (f.title_pl || f.id); par.appendChild(o); } });
-    var ap = $('lpApp'); ap.innerHTML = ''; regApps.forEach(function (a) { var o = document.createElement('option'); o.value = a.id; o.textContent = a.title_pl + ' (' + a.id + ')'; ap.appendChild(o); });
-    function walk(parent, depth) {
-      lpNodes.filter(function (n) { return n.parent_id === parent; }).sort(function (a, b) { return a.sort - b.sort; }).forEach(function (n, i, arr) {
-        var row = document.createElement('div'); row.style.cssText = 'display:flex;gap:6px;align-items:center;padding:3px 0;padding-left:' + (depth * 22) + 'px';
-        var lab = document.createElement('span'); lab.textContent = lpTitle(n) + '  (' + n.sort + ')'; lab.style.flex = '1'; row.appendChild(lab);
-        if (n.parent_id) {
-          row.appendChild(btn('↑', 'ghost', async function () { if (i === 0) return; var o = arr[i - 1]; if (await lpSave(n, { sort: o.sort - 1 })) loadLaunchpadAdm(); }));
-          row.appendChild(btn('↓', 'ghost', async function () { if (i === arr.length - 1) return; var o = arr[i + 1]; if (await lpSave(n, { sort: o.sort + 1 })) loadLaunchpadAdm(); }));
-          var mv = document.createElement('select');
-          var o0 = document.createElement('option'); o0.textContent = 'przenieś do…'; o0.value = ''; mv.appendChild(o0);
-          folders.forEach(function (f) { if (f.id !== n.id && f.id !== n.parent_id) { var o = document.createElement('option'); o.value = f.id; o.textContent = '— '.repeat(f.depth) + (f.title_pl || f.id); mv.appendChild(o); } });
-          mv.onchange = async function () { if (mv.value && await lpSave(n, { parent_id: mv.value })) loadLaunchpadAdm(); };
-          row.appendChild(mv);
-          row.appendChild(btn(n.kind === 'folder' ? 'Usuń folder' : 'Usuń z folderu', 'ghost', async function () {
-            var x = await sb.rpc('admin_node_delete', { p_id: n.id }); if (x.error) { say('lpMsg', x.error.message, true); return; } loadLaunchpadAdm(); }));
-        }
-        el.appendChild(row);
-        if (n.kind === 'folder') walk(n.id, depth + 1);
-      });
-    }
-    var root = lpNodes.find(function (n) { return !n.parent_id; });
-    if (root) { var rr = document.createElement('div'); rr.innerHTML = '<b>Panel (root)</b>'; el.appendChild(rr); walk(root.id, 1); }
-    $('lpAdd').onclick = async function () {
-      var p = { id: $('lpId').value, parent_id: $('lpParent').value, kind: $('lpKind').value, app_id: $('lpKind').value === 'app' ? $('lpApp').value : '',
-        title_pl: $('lpTpl').value, title_en: $('lpTen').value, sub_pl: $('lpSpl').value, sub_en: $('lpSen').value, desc_pl: $('lpDpl').value, desc_en: $('lpDen').value, sort: $('lpSort').value };
-      if (p.kind === 'folder' && (!p.title_pl.trim() || !p.title_en.trim())) { say('lpMsg', 'Folder wymaga tytułu PL i EN.', true); return; }
-      var x = await sb.rpc('admin_node_save', { p: p });
-      if (x.error) { say('lpMsg', x.error.message, true); return; }
-      say('lpMsg', 'Dodano: ' + x.data); loadLaunchpadAdm();
-    };
+    var r = await sb.rpc('admin_launchpad');
+    if (r.error) { $('lpTree').textContent = 'Błąd: ' + r.error.message + ' (czy migracja 20261226000200 jest wgrana?)'; return; }
+    lpNodes = r.data; lpOpen = null;
+    lpRender();
     $('lpPrev').onclick = async function () {
       var x = await sb.rpc('admin_launchpad_preview', { p_email: $('lpPrevEmail').value });
       if (x.error) { $('lpPrevOut').textContent = 'Błąd: ' + x.error.message; return; }
       var nodes = x.data.nodes, out = [];
       function vis(id) { return nodes.some(function (n) { return n.parent === id && (n.kind !== 'folder' || vis(n.id)); }); }
-      function w(p, d) { nodes.filter(function (n) { return n.parent === p; }).sort(function (a, b) { return a.sort - b.sort; }).forEach(function (n) {
-        if (n.kind === 'folder' && !vis(n.id)) return; out.push('  '.repeat(d) + (n.kind === 'folder' ? '[folder] ' : '') + n.title_pl); if (n.kind === 'folder') w(n.id, d + 1); }); }
+      function w(p, dd) { nodes.filter(function (n) { return n.parent === p; }).sort(function (a2, b2) { return a2.sort - b2.sort; }).forEach(function (n) {
+        if (n.kind === 'folder' && !vis(n.id)) return; out.push('  '.repeat(dd) + (n.kind === 'folder' ? '📁 ' : '▫ ') + n.title_pl); if (n.kind === 'folder') w(n.id, dd + 1); }); }
       w(x.data.root, 0); $('lpPrevOut').textContent = out.join('\n') || '(nic)';
     };
   }
