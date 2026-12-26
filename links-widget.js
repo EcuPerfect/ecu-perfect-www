@@ -47,7 +47,7 @@
     msg: 'font-size:.85rem;margin-top:6px'
   };
   function mk(tag, css, text) { var e = document.createElement(tag); if (css) e.style.cssText = css; if (text != null) e.textContent = text; return e; }
-  var TOKEN_RE = /^https:\/\/(?:www\.)?ecu-perfect\.pl\/v\.html#([a-f0-9]{64})$/;
+  var TOKEN_RE = /^https:\/\/(?:www\.)?ecu-perfect\.pl\/v\.html#([A-Za-z0-9_-]{22,64})$/;
 
   function mount(o) {
     if (!o || !o.el || !o.app || !o.type || !o.id || !o.config) throw new Error('ECUP_LINKS.mount: el, app, type, id, config required');
