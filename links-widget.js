@@ -39,7 +39,7 @@
     box: 'border:1px solid #262633;border-radius:12px;padding:16px;margin:14px 0;background:#15151d;color:#f2f2f6;font-family:Segoe UI,system-ui,Arial,sans-serif;line-height:1.5',
     h: 'margin:0 0 10px;font-size:1rem;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap',
     item: 'display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid #262633;flex-wrap:wrap',
-    meta: 'color:#9a9aab;font-size:.82rem',
+    meta: 'color:#f2f2f6;font-size:.88rem',
     a: 'color:#ff4b57;text-decoration:none;font-weight:600;cursor:pointer',
     btn: 'padding:6px 12px;border-radius:10px;border:2px solid #262633;background:transparent;color:#f2f2f6;font-weight:700;font-size:.85rem;cursor:pointer;font-family:inherit',
     pri: 'padding:6px 12px;border-radius:10px;border:2px solid #e5202e;background:#e5202e;color:#fff;font-weight:700;font-size:.85rem;cursor:pointer;font-family:inherit',
@@ -67,18 +67,26 @@
     function isSelf(m) { return m.app === o.app && m.type === o.type && m.id === o.id; }
     function isAnchor(m) { return m.app === o.app && (isSelf(m) || (o.children && m.id.indexOf(o.id + '/') === 0)); }
     async function describe(data) {
-      var byApp = {}, out = {};
+      var byApp = {}, out = {}, foreign = [];
       data.nodes.forEach(function (n) { n.members.forEach(function (m) {
         if (isSelf(m)) return;
-        if (m.foreign) return;                                       // someone else's document: only the spare copy
+        if (m.foreign) { if (m.view_token) foreign.push(m); return; }   // someone else's document: described through its view link
         (byApp[m.app] = byApp[m.app] || []).push(m.type + ':' + m.id);
       }); });
       var tok = await o.getToken();
+      await Promise.all(foreign.map(async function (m) {
+        var a = data.apps[m.app]; if (!a || !a.doc_url || !a.active) return;
+        var ctl = new AbortController(); var tm = setTimeout(function () { ctl.abort(); }, 3000);
+        try {
+          var r = await fetch(a.doc_url + (a.doc_url.indexOf('?') >= 0 ? '&' : '?') + 'view=' + m.view_token + '&lang=' + L(), { signal: ctl.signal });
+          if (r.ok) (await r.json()).forEach(function (d) { out[m.app + '/' + d.type + '/' + d.id] = d; });
+        } catch (e) { } finally { clearTimeout(tm); }
+      }));
       await Promise.all(Object.keys(byApp).map(async function (app) {
         var a = data.apps[app]; if (!a || !a.doc_url || !a.active) return;
         var ctl = new AbortController(); var tm = setTimeout(function () { ctl.abort(); }, 3000);
         try {
-          var r = await fetch(a.doc_url + (a.doc_url.indexOf('?') >= 0 ? '&' : '?') + 'items=' + encodeURIComponent(byApp[app].join(',')),
+          var r = await fetch(a.doc_url + (a.doc_url.indexOf('?') >= 0 ? '&' : '?') + 'items=' + byApp[app].map(encodeURIComponent).join(',') + '&lang=' + L(),
                               { headers: { Authorization: 'Bearer ' + tok }, signal: ctl.signal });
           if (r.ok) (await r.json()).forEach(function (d) { out[app + '/' + d.type + '/' + d.id] = d; });
           else out['!' + app] = true;
@@ -163,7 +171,7 @@
                   : d && d.status !== 'active' ? t('unavailable') : !d && desc['!' + m.app] ? t('noAnswer') : '';
         var top = mk('div');
         var ln = mk('a', C.a, appName + ' · ' + (title || typeName));
-        if (state === '' || state === t('noAnswer')) ln.onclick = function () { openMember(m, a); }; else ln.style.cssText = 'color:#9a9aab;font-weight:600';
+        if (state === '' || state === t('noAnswer')) ln.onclick = function () { openMember(m, a); }; else ln.style.cssText = 'color:#f2f2f6;font-weight:600;text-decoration:line-through';
         top.appendChild(ln); left.appendChild(top);
         var sub = [typeName];
         if (d && d.subtitle) sub.push(d.subtitle);
