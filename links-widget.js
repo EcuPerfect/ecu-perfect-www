@@ -7,7 +7,8 @@
        getToken: async function () { return '<user access token>' | null; },
        getSession: async function () { return {access_token, refresh_token} | null; },   // optional: "Open" goes straight to the app
        config: { url: '<supabase url>', key: '<publishable key>' },
-       onChange: function (count) {}                                 // optional: number of linked documents after each refresh
+       onChange: function (count) {},                                // optional: number of linked documents after each refresh
+       children: true                                                // optional: also links of the document's parts (id "<id>/...", e.g. DynoPerfect phases)
      }) -> { refresh(), destroy() }
    Descriptions come live from the owning application: GET <apps.doc_url>?items=<type>:<id>,... with the user token
    -> [{type, id, status: active|deleted|missing|forbidden, title, subtitle, at}]. A spare copy is kept in the portal. */
@@ -18,14 +19,14 @@
           copy: 'Kopiuj', copied: 'Skopiowano', newLink: 'Nowy link', newQ: 'Utworzyć nowy link? Stary przestanie działać – także w powiązaniach innych osób.',
           off: 'Wyłącz link', offQ: 'Wyłączyć link podglądu? Przestanie działać – także w powiązaniach innych osób.', offDone: 'Link wyłączony.',
           connect: 'Połącz', paste: 'Połącz – wklej link podglądu z innej aplikacji', unavailable: 'dane niedostępne', deleted: 'w koszu',
-          noAnswer: 'aplikacja nie odpowiada', suspended: 'aplikacja chwilowo wyłączona', foreign: 'cudzy dokument (link podglądu)', close: 'Zamknij',
+          noAnswer: 'aplikacja nie odpowiada', suspended: 'aplikacja chwilowo wyłączona', foreign: 'cudzy dokument (link podglądu)', close: 'Zamknij', part: 'dotyczy',
           err: 'Błąd', badLink: 'To nie jest link podglądu ECU-Perfect (oczekiwano https://ecu-perfect.pl/v.html#…).' },
     en: { title: 'Related', none: 'No related documents.', open: 'Open', unlink: 'Unlink', unlinkQ: 'Unlink this document? The link disappears in the other application too.',
           view: 'View link', viewInfo: 'Anyone with this link can see this document without logging in, read-only. Pasted in another application in the "Connect" field it creates a link.',
           copy: 'Copy', copied: 'Copied', newLink: 'New link', newQ: 'Create a new link? The old one stops working – also in other people\'s links.',
           off: 'Turn link off', offQ: 'Turn the view link off? It stops working – also in other people\'s links.', offDone: 'Link turned off.',
           connect: 'Connect', paste: 'Connect – paste a view link from another application', unavailable: 'data not available', deleted: 'in trash',
-          noAnswer: 'application does not answer', suspended: 'application temporarily turned off', foreign: 'someone else\'s document (view link)', close: 'Close',
+          noAnswer: 'application does not answer', suspended: 'application temporarily turned off', foreign: 'someone else\'s document (view link)', close: 'Close', part: 'for',
           err: 'Error', badLink: 'This is not an ECU-Perfect view link (expected https://ecu-perfect.pl/v.html#…).' }
   };
   var ERR = {
@@ -63,10 +64,12 @@
       return j;
     }
     // descriptions from the owning applications, in parallel, ~3 s limit each
+    function isSelf(m) { return m.app === o.app && m.type === o.type && m.id === o.id; }
+    function isAnchor(m) { return m.app === o.app && (isSelf(m) || (o.children && m.id.indexOf(o.id + '/') === 0)); }
     async function describe(data) {
       var byApp = {}, out = {};
       data.nodes.forEach(function (n) { n.members.forEach(function (m) {
-        if (m.app === o.app && m.type === o.type && m.id === o.id) return;
+        if (isSelf(m)) return;
         if (m.foreign) return;                                       // someone else's document: only the spare copy
         (byApp[m.app] = byApp[m.app] || []).push(m.type + ':' + m.id);
       }); });
@@ -142,11 +145,15 @@
         catch (e) { msg.textContent = errText(e.message); }
       };
       var data;
-      try { data = await rpc('link_list', { p_app: o.app, p_type: o.type, p_id: o.id }); }
+      try { data = await rpc('link_list', { p_app: o.app, p_type: o.type, p_id: o.id, p_children: !!o.children }); }
       catch (e) { list.appendChild(mk('div', C.meta, errText(e.message))); return; }
       var desc = await describe(data), count = 0;
-      data.nodes.forEach(function (n) { n.members.forEach(function (m) {
-        if (m.app === o.app && m.type === o.type && m.id === o.id) return;
+      data.nodes.forEach(function (n) {
+        var anchor = n.members.filter(isAnchor)[0];                  // the part of this document the node hangs on (itself or e.g. one phase)
+        var part = anchor && !isSelf(anchor) ? anchor : null, partD = part ? desc[part.app + '/' + part.type + '/' + part.id] : null;
+        var partName = part ? ((partD && partD.title) || part.title || (data.types[part.app + '/' + part.type] || {})[L()] || part.id) : null;
+        n.members.forEach(function (m) {
+        if (isAnchor(m)) return;
         count++;
         var a = data.apps[m.app] || {}, d = desc[m.app + '/' + m.type + '/' + m.id], tn = data.types[m.app + '/' + m.type];
         var it = mk('div', C.item), left = mk('div', 'min-width:0;flex:1');
@@ -161,6 +168,7 @@
         var sub = [typeName];
         if (d && d.subtitle) sub.push(d.subtitle);
         var at = (d && d.at) || m.at; if (at) sub.push(new Date(at).toLocaleString(L() === 'en' ? 'en-GB' : 'pl-PL'));
+        if (part) sub.push(t('part') + ': ' + partName);
         if (m.foreign) sub.push(t('foreign'));
         if (state) sub.push(state);
         left.appendChild(mk('div', C.meta, sub.join(' · ')));
@@ -170,7 +178,8 @@
           try { await rpc('link_remove', { p_node: n.node, p_app: m.app, p_type: m.type, p_id: m.id }); refresh(); } catch (e) { msg.textContent = errText(e.message); }
         };
         it.appendChild(left); it.appendChild(bU); list.appendChild(it);
-      }); });
+        });
+      });
       if (!count) list.appendChild(mk('div', C.meta, t('none')));
       if (o.onChange) try { o.onChange(count); } catch (e) { }
     }
