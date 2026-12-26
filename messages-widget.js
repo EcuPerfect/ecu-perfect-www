@@ -5,7 +5,8 @@
        app: 'track' | 'portal',                       // records that the account uses the application
        lang: 'pl' | 'en' | function () { return 'pl'|'en'; },
        getToken: async function () { return '<user access token>' | null; },
-       config: { url: '<supabase url>', key: '<publishable key>' }
+       config: { url: '<supabase url>', key: '<publishable key>' },
+       openApp: async function (app, path) { ... }   // optional (panel): open an app button with the login session, like the tile
      }) -> { refresh(), open(), destroy() }
    Button targets are resolved here, so applications never hard-code domains:
      app {app, path} -> https://<app>.ecu-perfect.pl<path>; download {slug} -> panel#download=<slug>;
@@ -116,7 +117,12 @@
           (m.buttons || []).forEach(function (b, i) {
             var href = resolve(b.target); if (!href) return;
             var a = mk('a', i === 0 ? CSS.primary : CSS.ghost, b.label); a.href = href; a.target = '_blank'; a.rel = 'noopener';
-            a.onclick = function (ev) { ev.stopPropagation(); };
+            a.onclick = function (ev) {
+              ev.stopPropagation();
+              if (o.openApp && b.target && b.target.type === 'app' && /^[a-z][a-z0-9_]{0,29}$/.test(b.target.app || '')) {
+                ev.preventDefault(); o.openApp(b.target.app, safePath(b.target.path || '/'));
+              }
+            };
             det.appendChild(a);
           });
           var act = mk('div', 'margin-top:8px');

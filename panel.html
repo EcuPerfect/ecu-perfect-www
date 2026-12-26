@@ -255,7 +255,8 @@
     if (msgW || !window.ECUP_MSG) return;
     msgW = ECUP_MSG.mount({ el: $('msgSlot'), app: 'portal', lang: function () { return window.I18N ? I18N.lang() : 'pl'; },
       getToken: async function () { var s = (await sb.auth.getSession()).data.session; return s ? s.access_token : null; },
-      config: { url: cfg.url, key: cfg.key } });
+      config: { url: cfg.url, key: cfg.key },
+      openApp: function (app, path) { openAppPath(app, path); } });
     syncLang();
   }
   function stopMessages() { if (msgW) { msgW.destroy(); msgW = null; } }
@@ -267,6 +268,14 @@
     else if (!r.data.lang) sb.rpc('set_my_lang', { p_lang: cur });
   }
   async function saveLang() { if (!loggedIn || !window.I18N) return; sb.rpc('set_my_lang', { p_lang: I18N.lang() }); }
+  // message button {type:'app'}: open https://<app>.ecu-perfect.pl<path> with the login session in the fragment (like the tile)
+  async function openAppPath(app, path) {
+    var s = (await sb.auth.getSession()).data.session;
+    var url = 'https://' + app + '.ecu-perfect.pl' + path;
+    if (s) url += (url.indexOf('#') >= 0 ? '&' : '#') + 'access_token=' + encodeURIComponent(s.access_token) + '&refresh_token=' + encodeURIComponent(s.refresh_token);
+    sb.rpc('msg_unread_count', { p_app: app });
+    window.open(url, '_blank', 'noopener');
+  }
   async function openApp(a) {
     sb.rpc('msg_unread_count', { p_app: a.id });   // records use of the application (basis of "users of an application")
     // the application runs on its own address: it gets the session in the address fragment (never sent to a server)
