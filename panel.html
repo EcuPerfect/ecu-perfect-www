@@ -108,7 +108,7 @@
     <button type="button" class="tabBtn ghost" data-tab="account"></button>
   </div>
   <div class="pane" data-pane="apps">
-  <h2 id="appsTitle" style="font-size:1.1rem;margin:6px 0 12px"></h2>
+  <h2 id="appsTitle" class="hidden"></h2>
   <div class="tiles" id="tiles"></div>
 
   <div class="card hidden" id="dlCard" style="margin-top:26px">
@@ -221,7 +221,7 @@
   function buildTexts() {
     document.title = tr('Panel – ECU-Perfect', 'Panel - ECU-Perfect');
     $('hTitle').textContent = tr('Panel ECU-Perfect', 'ECU-Perfect panel');
-    $('hLead').textContent = loggedIn ? tr('Wybierz aplikację. Na dole ustawienia konta.', 'Choose an application. Account settings are at the bottom.')
+    $('hLead').textContent = loggedIn ? tr('Wybierz aplikację.', 'Choose an application.')
                                       : tr('Zaloguj się albo załóż konto, aby korzystać z aplikacji ECU-Perfect.', 'Log in or create an account to use the ECU-Perfect applications.');
     $('homeLink').textContent = tr('← Strona główna', '← Home page');
     $('googleBtn').textContent = tr('Zaloguj przez Google', 'Log in with Google');
