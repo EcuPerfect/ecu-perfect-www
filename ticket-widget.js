@@ -167,12 +167,15 @@
   }
 
   // ---- list "My tickets"
+  var listSeq = 0;   // several parallel loads (auth events) must not add the same rows more than once
   async function renderList(container) {
     listEl = container;
-    container.innerHTML = '';
+    var seq = ++listSeq;
     var cols = 'id,app,doc_ref,category,body,status,resolution,unread_user,created_at,updated_at';
     var r = await sb.from('tickets').select(cols + ',context_text,consents').order('updated_at', { ascending: false }).limit(100);
     if (r.error) r = await sb.from('tickets').select(cols).order('updated_at', { ascending: false }).limit(100);   // migration with context columns not applied yet
+    if (seq !== listSeq) return;   // a newer load is running
+    container.innerHTML = '';
     if (r.error) { container.appendChild(el('p', { className: 'small', text: errText(r.error) })); return; }
     if (!r.data.length) { container.appendChild(el('p', { className: 'small', text: tr('Nie masz jeszcze zgłoszeń.', 'You have no tickets yet.') })); return; }
     r.data.forEach(function (t) {
