@@ -123,6 +123,13 @@
     <div id="setMsg" class="msg"></div>
   </div>
 
+  <div class="card hidden" id="actCard" style="margin-top:26px">
+    <h2 id="actTitle"></h2>
+    <div id="actText" class="small" style="margin-top:0"></div>
+    <div id="actList"></div>
+    <button type="button" id="actMore" class="ghost sm hidden"></button>
+  </div>
+
   <div class="card" style="margin-top:26px">
     <h2 id="accTitle"></h2>
     <div id="pwBox" style="margin:4px 0 18px;padding-bottom:18px;border-bottom:1px solid var(--line)">
@@ -490,8 +497,8 @@
     loggedIn = !!session;
     $('authBox').className = session ? 'card hidden' : 'card';
     $('appBox').className = session ? '' : 'hidden';
-    if (session) { startMessages(); legalFlow(session.user.id); $('who').textContent = session.user.email; checkAdmin(); startTickets(); loadSettings(); loadDownloads(); }
-    else { stopMessages(); LP = null; APPS = window.ECUP_APPS || []; isAdmin = false; mySet = []; myDl = []; $('adminLink').className = 'hidden'; $('portalVer').className = 'small hidden'; }
+    if (session) { startMessages(); legalFlow(session.user.id); $('who').textContent = session.user.email; checkAdmin(); startTickets(); loadSettings(); loadDownloads(); loadActivity(); }
+    else { stopMessages(); if ($('actCard')) $('actCard').className = 'card hidden'; LP = null; APPS = window.ECUP_APPS || []; isAdmin = false; mySet = []; myDl = []; $('adminLink').className = 'hidden'; $('portalVer').className = 'small hidden'; }
     buildTexts();
   }
 
@@ -569,6 +576,43 @@
       }
       box.appendChild(w);
     });
+  }
+
+  // ---------------- My activity: the user's own entries from the activity log (rpc my_activity)
+  var ACT_EV = {
+    login: ['Logowanie', 'Login'], signup: ['Rejestracja konta', 'Account created'], download: ['Pobranie pliku', 'File downloaded'],
+    file_deleted: ['Usunięcie pliku', 'File deleted'], attr_set_self: ['Zmiana ustawienia', 'Setting changed'],
+    attr_reset_self: ['Przywrócenie ustawienia domyślnego', 'Setting reset to default'], ticket_created: ['Nowe zgłoszenie', 'New ticket'],
+    ticket_message: ['Wiadomość w zgłoszeniu', 'Ticket message'], ticket_reopened: ['Ponowne otwarcie zgłoszenia', 'Ticket reopened'],
+    order_created: ['Nowe zamówienie', 'New order'], order_accepted: ['Akceptacja wyceny', 'Quote accepted'], order_canceled: ['Anulowanie zamówienia', 'Order canceled'],
+    api_token_create: ['Nowy klucz dostępu', 'New access key'], api_token_revoke: ['Unieważnienie klucza dostępu', 'Access key revoked'],
+    account_deletion_requested: ['Żądanie usunięcia konta', 'Account deletion requested'], account_auto_blocked: ['Automatyczna blokada konta', 'Account blocked automatically'],
+    password_check_failed: ['Nieudane sprawdzenie hasła', 'Failed password check'], coins_changed: ['Zmiana salda', 'Balance changed']
+  };
+  var actLast = null;
+  async function loadActivity(more) {
+    var card = $('actCard'); if (!card) return;
+    if (!more) { actLast = null; $('actList').innerHTML = ''; }
+    var r = await sb.rpc('my_activity', { p_before: actLast, p_limit: 100 });
+    if (r.error || !Array.isArray(r.data)) { card.className = 'card hidden'; return; }
+    card.className = loggedIn ? 'card' : 'card hidden';
+    $('actTitle').textContent = tr('Moja aktywność', 'My activity');
+    $('actText').textContent = tr('Twoje zdarzenia z ostatnich 12 miesięcy.', 'Your events from the last 12 months.');
+    if (!more && !r.data.length) { var e = document.createElement('p'); e.className = 'small'; e.textContent = tr('Brak zdarzeń.', 'No events.'); $('actList').appendChild(e); }
+    r.data.forEach(function (a) {
+      var row = document.createElement('div'); row.className = 'small';
+      row.style.cssText = 'display:flex;gap:12px;padding:5px 0;border-bottom:1px solid var(--line)';
+      var d = document.createElement('span'); d.style.cssText = 'white-space:nowrap;opacity:.75';
+      d.textContent = new Date(a.at).toLocaleString(window.I18N && I18N.lang() === 'en' ? 'en-GB' : 'pl-PL');
+      var ev = ACT_EV[a.event], t = document.createElement('span');
+      var info = a.info ? Object.keys(a.info).map(function (k) { return a.info[k]; }).join(' · ') : '';
+      t.textContent = (ev ? tr(ev[0], ev[1]) : a.event) + (info ? ' – ' + info : '');
+      row.appendChild(d); row.appendChild(t); $('actList').appendChild(row);
+      actLast = a.id;
+    });
+    var m = $('actMore'); m.textContent = tr('Więcej', 'More');
+    m.className = r.data.length === 100 ? 'ghost sm' : 'ghost sm hidden';
+    m.onclick = function () { loadActivity(true); };
   }
 
   // ---------------- Settings: parameters the administrator allowed the user to change (attribute_defs.user_editable)
