@@ -400,6 +400,30 @@
         <tbody id="taBody"></tbody>
       </table></div>
     </details>
+    <details class="addbox" style="margin-top:14px"><summary>Tokeny wydań (wgrywanie APK/EXE do Pobierania skryptem)</summary>
+      <p class="small">Token pozwala tylko dodać nową wersję zasobu Pobierania (skrypt <code>00_START\tools\ecup_release.py</code>, pyta T/N przed każdym wgraniem). Zapisz go na laptopie jako jedyną linię pliku <code>%USERPROFILE%\.ecup\release_token</code> – nigdy w folderze portalu.</p>
+      <div class="filters" style="margin-top:8px">
+        <input id="rtName" placeholder="nazwa, np. laptop Przemka" style="min-width:220px" maxlength="80">
+        <label class="chk" style="margin:0"><input type="checkbox" id="rtAll" checked> wszystkie zasoby (także przyszłe aplikacje)</label>
+        <input id="rtRes" placeholder="albo zasoby: logperfect-android, dynoperfect-windows" style="min-width:300px" disabled>
+        <select id="rtMonths"><option value="12" selected>12 mies.</option><option value="6">6 mies.</option><option value="24">24 mies.</option></select>
+        <button type="button" class="sm" id="rtCreate">Utwórz token</button>
+      </div>
+      <div id="rtNew" class="hidden" style="margin:8px 0;padding:10px;border:1px solid var(--red);border-radius:8px">
+        <div class="small">Token pokazany tylko teraz – skopiuj go do pliku <code>%USERPROFILE%\.ecup\release_token</code>:</div>
+        <div class="filters"><input id="rtTok" readonly style="min-width:520px;font-family:monospace"><button type="button" class="sm" id="rtCopy">Kopiuj</button></div>
+      </div>
+      <div id="rtMsg" class="msg"></div>
+      <div class="scroll"><table>
+        <thead><tr><th>Nazwa</th><th>Zasoby</th><th>Ważny do</th><th>Ostatnie użycie</th><th>Stan</th><th></th></tr></thead>
+        <tbody id="rtBody"></tbody>
+      </table></div>
+      <div class="filters" style="margin-top:10px"><b>Dziennik wgrań</b> <button type="button" class="sm" id="rlGo">Odśwież</button></div>
+      <div class="scroll"><table>
+        <thead><tr><th>Czas</th><th>Token</th><th>Zasób</th><th>Wersja</th><th>Kod</th><th>Plik</th><th>Rozmiar</th><th>IP</th><th>Wynik</th></tr></thead>
+        <tbody id="rlBody"></tbody>
+      </table></div>
+    </details>
   </div>
 
   <div id="tab_act" class="card">
@@ -1381,6 +1405,50 @@
   // ---- Tokeny API
   var TK_ERR = { bad_name: 'Podaj nazwę.', bad_app: 'Nieprawidłowa nazwa aplikacji.', bad_level: 'Wybierz poziom.', bad_expiry: 'Data ważności musi być w przyszłości.', level_in_use: 'Poziom jest używany przez tokeny.', bad_code: 'Kod: małe litery, cyfry, - i _ (2–31 znaków).', forbidden: 'Brak uprawnień.' };
   function tkErr(e) { return TK_ERR[e && e.message] || (e && e.message) || 'Błąd.'; }
+  // ---------------- release tokens (SPEC_wydania.md)
+  function rtDate(d) { return d ? new Date(d).toLocaleString() : '–'; }
+  async function loadReleaseTokens() {
+    var r = await sb.rpc('admin_release_tokens');
+    var b = $('rtBody'); b.innerHTML = '';
+    if (r.error) { say('rtMsg', r.error.message, true); return; }
+    r.data.forEach(function (t) {
+      var tr = document.createElement('tr');
+      var state = t.revoked_at ? 'odwołany ' + rtDate(t.revoked_at) : (new Date(t.expires_at) < new Date() ? 'przeterminowany' : 'aktywny');
+      [t.name, t.all_resources ? 'wszystkie (także przyszłe)' : (t.resources || []).join(', '), rtDate(t.expires_at), rtDate(t.last_used_at), state].forEach(function (v) {
+        var td = document.createElement('td'); td.textContent = v; tr.appendChild(td); });
+      var td = document.createElement('td'), bt = document.createElement('button');
+      bt.type = 'button'; bt.className = 'sm ghost'; bt.textContent = 'Odwołaj'; bt.disabled = !!t.revoked_at;
+      bt.onclick = async function () {
+        if (!confirm('Odwołać token „' + t.name + '”? Skrypty z tym tokenem przestaną wgrywać od razu.')) return;
+        var x = await sb.rpc('admin_release_token_revoke', { p_id: t.id });
+        if (x.error) say('rtMsg', x.error.message, true); else { say('rtMsg', 'Token odwołany.'); loadReleaseTokens(); }
+      };
+      td.appendChild(bt); tr.appendChild(td); b.appendChild(tr);
+    });
+    loadReleaseLog();
+  }
+  async function loadReleaseLog() {
+    var r = await sb.rpc('admin_release_log', { p_limit: 100 });
+    var b = $('rlBody'); b.innerHTML = '';
+    if (r.error) return;
+    r.data.forEach(function (l) {
+      var tr = document.createElement('tr');
+      [rtDate(l.at), l.token || '–', l.resource, l.version, l.version_code, l.file_name, l.size ? (l.size / 1048576).toFixed(1) + ' MB' : '', l.ip || '', l.result].forEach(function (v) {
+        var td = document.createElement('td'); td.textContent = v == null ? '' : v; tr.appendChild(td); });
+      b.appendChild(tr);
+    });
+  }
+  async function createReleaseToken() {
+    var name = $('rtName').value.trim(), all = $('rtAll').checked;
+    var res = $('rtRes').value.split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+    if (!name) { say('rtMsg', 'Podaj nazwę tokenu.', true); return; }
+    if (!all && !res.length) { say('rtMsg', 'Zaznacz „wszystkie zasoby” albo wpisz zasoby (slug po przecinku).', true); return; }
+    var r = await sb.rpc('admin_release_token_create', { p_name: name, p_all: all, p_resources: all ? null : res, p_months: parseInt($('rtMonths').value, 10) });
+    if (r.error) { say('rtMsg', r.error.message, true); return; }
+    $('rtTok').value = r.data.token; $('rtNew').className = ''; say('rtMsg', 'Token utworzony – ważny do ' + rtDate(r.data.expires_at) + '.');
+    loadReleaseTokens();
+  }
+
   async function loadTokens() {
     var lv = await sb.rpc('admin_token_levels');
     if (lv.error) { say('tkMsg', tkErr(lv.error), true); return; }
@@ -1731,7 +1799,7 @@
     el.appendChild(t);
   }
 
-  var loaders = { act: loadActivity, usr: loadUsers, fil: loadFiles, ord: loadOrders, tik: loadTickets, lim: loadLimits, dl: loadDl, tok: loadTokens, msg: loadMessages, app: loadAppsReg, lp: loadLaunchpadAdm };
+  var loaders = { act: loadActivity, usr: loadUsers, fil: loadFiles, ord: loadOrders, tik: loadTickets, lim: loadLimits, dl: loadDl, tok: function () { loadTokens(); loadReleaseTokens(); }, msg: loadMessages, app: loadAppsReg, lp: loadLaunchpadAdm };
   function showTab(name) {
     ['act', 'usr', 'fil', 'ord', 'tik', 'lim', 'dl', 'tok', 'msg', 'app', 'lp'].forEach(function (t) { $('tab_' + t).className = (t === 'lim' || t === 'dl' ? '' : 'card') + (t === name ? '' : (t === 'lim' || t === 'dl' ? 'hidden' : ' hidden')); });
     Array.prototype.forEach.call(document.querySelectorAll('.tabBtn'), function (b) { b.className = 'tabBtn' + (b.getAttribute('data-tab') === name ? '' : ' ghost'); });
@@ -1759,6 +1827,9 @@
     $('xAll').onclick = exportAll;
     $('flGo').onclick = showUserAttrs; $('adSave').onclick = saveDef;
     $('dlApps').oninput = function () { if ($('dlApps').value.trim() && !dlEditId) $('dlAllAccess').checked = false; };
+    $('rtCreate').onclick = createReleaseToken; $('rlGo').onclick = loadReleaseLog;
+    $('rtAll').onchange = function () { $('rtRes').disabled = $('rtAll').checked; };
+    $('rtCopy').onclick = function () { $('rtTok').select(); (navigator.clipboard ? navigator.clipboard.writeText($('rtTok').value) : Promise.reject()).catch(function () { document.execCommand('copy'); }); say('rtMsg', 'Skopiowano.'); };
     $('dlSaveRes').onclick = dlSaveRes; $('dlKeyGen').onclick = dlGenKey; $('dlNewRes').onclick = function () { dlFillForm(null); }; $('dlRuleAdd').onclick = dlAddRule; $('dlUpload').onclick = dlUpload; $('dlLogGo').onclick = dlLoadLog;
     $('tkCreate').onclick = createToken; $('tlSave').onclick = saveTokLevel; $('taGo').onclick = loadTokAudit;
     $('ftGo').onclick = loadTickets; $('ftStatus').onchange = loadTickets; $('ftApp').onchange = loadTickets; $('ftUser').oninput = loadTickets; $('ftDoc').oninput = loadTickets;

@@ -47,6 +47,17 @@
     msg: 'font-size:.85rem;margin-top:6px'
   };
   function mk(tag, css, text) { var e = document.createElement(tag); if (css) e.style.cssText = css; if (text != null) e.textContent = text; return e; }
+  // QR code of the view link: qrcode-generator (MIT, Kazuhiko Arase) loaded from the portal; drawn in the browser (the address holds a token)
+  var qrLoading = null;
+  function loadQr() {
+    if (window.qrcode) return Promise.resolve(window.qrcode);
+    if (!qrLoading) qrLoading = new Promise(function (ok, bad) {
+      var sc = document.createElement('script'); sc.src = 'https://ecu-perfect.pl/vendor/qrcode.js';
+      sc.onload = function () { window.qrcode ? ok(window.qrcode) : bad(new Error('qrcode')); }; sc.onerror = function () { qrLoading = null; bad(new Error('qrcode')); };
+      document.head.appendChild(sc);
+    });
+    return qrLoading;
+  }
   var TOKEN_RE = /^https:\/\/(?:www\.)?ecu-perfect\.pl\/v\.html#([A-Za-z0-9_-]{22,64})$/;
 
   function mount(o) {
@@ -116,16 +127,26 @@
       var msg = mk('div', C.msg); var row = mk('div', 'display:flex;gap:8px;flex-wrap:wrap;margin-top:8px');
       var bCopy = mk('button', C.pri, t('copy')), bNew = mk('button', C.btn, t('newLink')), bOff = mk('button', C.btn, t('off')), bClose = mk('button', C.btn, t('close'));
       [bCopy, bNew, bOff, bClose].forEach(function (b) { b.type = 'button'; row.appendChild(b); });
-      box.appendChild(row); box.appendChild(msg); wrap.appendChild(box); document.body.appendChild(wrap);
+      var qrBox = mk('div', 'text-align:center;margin-top:14px'); var qrImg = mk('img', 'width:220px;height:220px;background:#fff;border-radius:6px;display:none'); qrImg.alt = 'QR';
+      qrBox.appendChild(qrImg);
+      box.appendChild(row); box.appendChild(qrBox); box.appendChild(msg); wrap.appendChild(box); document.body.appendChild(wrap);
+      function drawQr(url) {
+        if (!url) { qrImg.style.display = 'none'; return; }
+        loadQr().then(function (qrcode) {
+          var q = qrcode(0, 'M'); q.addData(url); q.make();
+          var n = q.getModuleCount(), cell = Math.max(2, Math.floor(220 / (n + 8)));
+          qrImg.src = q.createDataURL(cell, cell * 4); qrImg.style.display = 'inline-block';
+        }).catch(function () { qrImg.style.display = 'none'; });
+      }
       async function load(fresh) {
-        try { var r = await rpc('view_link_get', { p_app: o.app, p_type: o.type, p_id: o.id, p_new: !!fresh }); inp.value = r.url; bCopy.disabled = false; bOff.disabled = false; msg.textContent = ''; }
+        try { var r = await rpc('view_link_get', { p_app: o.app, p_type: o.type, p_id: o.id, p_new: !!fresh }); inp.value = r.url; bCopy.disabled = false; bOff.disabled = false; msg.textContent = ''; drawQr(r.url); }
         catch (e) { msg.textContent = errText(e.message); }
       }
       bCopy.onclick = function () { inp.select(); (navigator.clipboard ? navigator.clipboard.writeText(inp.value) : Promise.reject()).catch(function () { document.execCommand('copy'); }); msg.textContent = t('copied'); };
       bNew.onclick = function () { if (confirm(t('newQ'))) load(true); };
       bOff.onclick = async function () {
         if (!confirm(t('offQ'))) return;
-        try { await rpc('view_link_revoke', { p_app: o.app, p_type: o.type, p_id: o.id }); inp.value = ''; bCopy.disabled = true; bOff.disabled = true; msg.textContent = t('offDone'); }
+        try { await rpc('view_link_revoke', { p_app: o.app, p_type: o.type, p_id: o.id }); inp.value = ''; bCopy.disabled = true; bOff.disabled = true; msg.textContent = t('offDone'); drawQr(null); }
         catch (e) { msg.textContent = errText(e.message); }
       };
       bClose.onclick = function () { wrap.remove(); };
