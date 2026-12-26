@@ -69,6 +69,8 @@
     <button type="button" class="tabBtn ghost" data-tab="dl">Pobieranie</button>
     <button type="button" class="tabBtn ghost" data-tab="tok">Tokeny</button>
     <button type="button" class="tabBtn ghost" data-tab="msg">Wiadomości</button>
+    <button type="button" class="tabBtn ghost" data-tab="app">Aplikacje</button>
+    <button type="button" class="tabBtn ghost" data-tab="lp">Launchpad</button>
   </div>
   <div class="filters" style="margin-top:14px">
     <button type="button" class="sm ghost" id="xAll">Eksport wszystkich tabel (ZIP)</button>
@@ -337,6 +339,40 @@
     <div id="mgPreview" style="margin:10px 0"></div>
     <h3 style="margin-top:18px">Ostatnie wiadomości</h3>
     <div id="mgList" class="small"></div>
+  </div>
+  <div id="tab_app" class="card hidden">
+    <p class="small">Rejestr aplikacji (organizacja pl.ecuperfect). Status „zawieszona” = wyłącznik: kafelek znika, klucz aplikacji przestaje działać w funkcjach portalu. Widoczność „admin” = kafelek tylko dla administratora.</p>
+    <div id="apList"></div>
+    <details class="addbox" id="apForm" style="margin-top:14px"><summary id="apFormSum">Nowa aplikacja</summary>
+      <div class="filters" style="margin-top:10px">
+        <input id="apId" placeholder="id (a-z, 0-9, _), niezmienne" style="min-width:160px">
+        <select id="apStatus"><option value="active">aktywna</option><option value="suspended">zawieszona</option></select>
+        <select id="apVis"><option value="all">widoczna dla wszystkich</option><option value="admin">tylko admin</option></select>
+        <input id="apSort" placeholder="kolejność" style="width:90px">
+      </div>
+      <div class="filters"><input id="apTpl" placeholder="tytuł PL" style="min-width:240px"><input id="apTen" placeholder="tytuł EN" style="min-width:240px"></div>
+      <div class="filters"><input id="apSpl" placeholder="podtytuł PL" style="min-width:240px"><input id="apSen" placeholder="podtytuł EN" style="min-width:240px"></div>
+      <div class="filters"><input id="apDpl" placeholder="opis PL" style="min-width:360px"><input id="apDen" placeholder="opis EN" style="min-width:360px"></div>
+      <div class="filters"><input id="apUrl" placeholder="adres https://…" style="min-width:280px"><input id="apApi" placeholder="API konta (opcjonalnie)" style="min-width:280px"><input id="apMeta" placeholder="adres wersji (opcjonalnie)" style="min-width:280px"></div>
+      <div class="filters"><input id="apIcon" placeholder="obrazek https://… (opcjonalnie)" style="min-width:280px"><input id="apApk" placeholder="pakiet APK (opcjonalnie)" style="min-width:240px"><button type="button" class="sm" id="apSave">Zapisz aplikację</button><span id="apMsg" class="small"></span></div>
+    </details>
+  </div>
+  <div id="tab_lp" class="card hidden">
+    <p class="small">Układ kafelków w panelu. Zawartość „Panel” (root) widać od razu; folder to kafelek, po kliknięciu jego zawartość. Najwyżej 2 poziomy folderów. Puste foldery i aplikacje bez dostępu są dla użytkownika niewidoczne. Usunięcie folderu przenosi jego zawartość poziom wyżej.</p>
+    <div id="lpTree" style="margin:8px 0"></div>
+    <details class="addbox" style="margin-top:12px"><summary>Dodaj folder / aplikację do folderu</summary>
+      <div class="filters" style="margin-top:10px">
+        <select id="lpParent"></select>
+        <select id="lpKind"><option value="folder">folder</option><option value="app">aplikacja</option></select>
+        <select id="lpApp"></select>
+        <input id="lpId" placeholder="id folderu, np. pl.ecuperfect.tuning (puste = automatyczne)" style="min-width:300px">
+        <input id="lpSort" placeholder="kolejność" style="width:90px">
+      </div>
+      <div class="filters"><input id="lpTpl" placeholder="tytuł PL (folder)" style="min-width:220px"><input id="lpTen" placeholder="tytuł EN (folder)" style="min-width:220px"><input id="lpSpl" placeholder="podtytuł PL" style="min-width:200px"><input id="lpSen" placeholder="podtytuł EN" style="min-width:200px"></div>
+      <div class="filters"><input id="lpDpl" placeholder="opis PL" style="min-width:320px"><input id="lpDen" placeholder="opis EN" style="min-width:320px"><button type="button" class="sm" id="lpAdd">Dodaj</button><span id="lpMsg" class="small"></span></div>
+    </details>
+    <div class="filters" style="margin-top:14px"><input id="lpPrevEmail" placeholder="e-mail konta – podgląd, co widzi" style="min-width:260px"><button type="button" class="sm ghost" id="lpPrev">Podgląd</button></div>
+    <pre id="lpPrevOut" class="small" style="white-space:pre-wrap"></pre>
   </div>
   <div id="tab_tok" class="card hidden">
     <p class="small">Token daje wybranej aplikacji i poziomowi dostęp do odczytu (lub akcji) przez API aplikacji, np. dla analizy przez AI. Portal tylko wydaje i sprawdza tokeny; co dany poziom oznacza i na co pozwala, ustala i pilnuje aplikacja. Pełny token pokazuje się jeden raz po utworzeniu, w bazie zostaje tylko jego skrót. Zalecany jeden poziom na token (łatwiej odwołać).</p>
@@ -949,15 +985,22 @@
     for (var k in map) { if (m.indexOf(k) >= 0) return map[k]; }
     return m || 'Błąd';
   }
-  var SCOPES = { general: 'Ogólne', gearbox: 'Gearbox', mappack: 'Konwerter mappacków', migrate: 'Przenoszenie mappacka', sportdisplay: 'Kalibracja wskaźników SPORT', dyno: 'Hamownia drogowa' };
+  // parameter groups: portal groups first, then applications (names from the registry when loaded)
+  var SCOPES = { general: 'Ogólne', downloads: 'Pobieranie', msg: 'Wiadomości', gearbox: 'Gearbox', tlgearbox: 'TLGearbox (Edytor ustawień TCU)', mappack: 'Konwerter mappacków', migrate: 'Przenoszenie mappacka', sportdisplay: 'Kalibracja wskaźników SPORT', dyno: 'DynoPerfect', logperfect: 'LogPerfect', track: 'TrackPerfect' };
   function scopeOf(id) { return String(id).split('.')[0]; }
   function inScope(id) { var v = $('limScope').value; return !v || scopeOf(id) === v; }
   function fillScopes(ids) {
     var sel = $('limScope'), cur = sel.value, seen = {};
     ids.forEach(function (i) { seen[scopeOf(i)] = 1; });
     sel.innerHTML = '<option value="">Wszystkie</option>';
-    Object.keys(seen).sort(function (a, b) { return a === 'general' ? -1 : b === 'general' ? 1 : a < b ? -1 : 1; }).forEach(function (k) {
-      var o = document.createElement('option'); o.value = k; o.textContent = SCOPES[k] || k; sel.appendChild(o);
+    var PORTAL_FIRST = ['general', 'downloads', 'msg'];
+    function label(k) { var ra = (typeof regApps !== 'undefined' ? regApps : []).find(function (x) { return x.id === k; }); return ra ? ra.title_pl : (SCOPES[k] || k); }
+    Object.keys(seen).sort(function (a, b) {
+      var ia = PORTAL_FIRST.indexOf(a), ib = PORTAL_FIRST.indexOf(b);
+      if (ia >= 0 || ib >= 0) return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+      return label(a).localeCompare(label(b), 'pl');
+    }).forEach(function (k) {
+      var o = document.createElement('option'); o.value = k; o.textContent = label(k); sel.appendChild(o);
     });
     sel.value = seen[cur] ? cur : '';
   }
@@ -1418,6 +1461,105 @@
     });
   }
 
+  // ---------------- Application registry and launchpad (platform stage 1)
+  var regApps = [];
+  async function loadRegApps() { var r = await sb.rpc('admin_apps'); regApps = r.error ? [] : r.data; fillAppLists(); return r; }
+  function fillAppLists() {   // registry -> choice lists (tokens, downloads, messages)
+    var ids = regApps.map(function (a) { return a.id; });
+    var dl = $('regAppsList'); if (!dl) { dl = document.createElement('datalist'); dl.id = 'regAppsList'; document.body.appendChild(dl); }
+    dl.innerHTML = ''; ['portal'].concat(ids).forEach(function (id) { var o = document.createElement('option'); o.value = id; dl.appendChild(o); });
+    ['tkApp', 'dlApps', 'mgApp'].forEach(function (id) { if ($(id)) $(id).setAttribute('list', 'regAppsList'); });
+  }
+  async function loadAppsReg() {
+    var r = await loadRegApps(), el = $('apList'); el.innerHTML = '';
+    if (r.error) { el.textContent = 'Błąd: ' + r.error.message + ' (czy migracja 20261226000200 jest wgrana?)'; return; }
+    var t = document.createElement('table'); t.style.width = '100%';
+    var h = t.insertRow(); ['Kolejność', 'Id', 'Nazwa kwalifikowana', 'Tytuł', 'Status', 'Widoczność', ''].forEach(function (x) { var c = document.createElement('th'); c.textContent = x; h.appendChild(c); });
+    regApps.forEach(function (a) {
+      var row = t.insertRow();
+      [a.sort, a.id, a.qualified, a.title_pl, a.status === 'active' ? 'aktywna' : 'ZAWIESZONA', a.visibility === 'all' ? 'wszyscy' : 'tylko admin'].forEach(function (v) { row.insertCell().textContent = v; });
+      var c = row.insertCell();
+      c.appendChild(btn('Edytuj', 'ghost', function () { apFill(a); $('apForm').open = true; $('apForm').scrollIntoView({ block: 'center' }); }));
+      var sw = btn(a.status === 'active' ? 'Zawieś' : 'Przywróć', 'ghost', async function () {
+        var x = await sb.rpc('admin_app_save', { p: Object.assign({}, a, { status: a.status === 'active' ? 'suspended' : 'active' }) });
+        if (x.error) { say('apMsg', x.error.message, true); return; } loadAppsReg(); });
+      sw.style.marginLeft = '6px'; c.appendChild(sw);
+    });
+    el.appendChild(t);
+    $('apSave').onclick = async function () {
+      var p = { id: $('apId').value, status: $('apStatus').value, visibility: $('apVis').value, sort: $('apSort').value,
+        title_pl: $('apTpl').value, title_en: $('apTen').value, sub_pl: $('apSpl').value, sub_en: $('apSen').value, desc_pl: $('apDpl').value, desc_en: $('apDen').value,
+        url: $('apUrl').value, api_url: $('apApi').value, meta_url: $('apMeta').value, icon_url: $('apIcon').value, apk_package: $('apApk').value };
+      var x = await sb.rpc('admin_app_save', { p: p });
+      if (x.error) { say('apMsg', x.error.message, true); return; }
+      say('apMsg', 'Zapisano.'); loadAppsReg();
+    };
+  }
+  function apFill(a) {
+    $('apFormSum').textContent = 'Edycja aplikacji: ' + a.id; $('apId').value = a.id;
+    $('apStatus').value = a.status; $('apVis').value = a.visibility; $('apSort').value = a.sort;
+    $('apTpl').value = a.title_pl || ''; $('apTen').value = a.title_en || ''; $('apSpl').value = a.sub_pl || ''; $('apSen').value = a.sub_en || '';
+    $('apDpl').value = a.desc_pl || ''; $('apDen').value = a.desc_en || ''; $('apUrl').value = a.url || ''; $('apApi').value = a.api_url || '';
+    $('apMeta').value = a.meta_url || ''; $('apIcon').value = a.icon_url || ''; $('apApk').value = a.apk_package || '';
+  }
+  var lpNodes = [];
+  function lpTitle(n) { return n.kind === 'app' ? (n.app_title_pl || n.app_id) + ' [aplikacja]' : (n.title_pl || n.id) + (n.kind === 'folder' ? ' [folder]' : ' [link]'); }
+  async function lpSave(n, changes) {
+    var p = Object.assign({ id: n.id, parent_id: n.parent_id, kind: n.kind, app_id: n.app_id, title_pl: n.title_pl, title_en: n.title_en,
+      sub_pl: n.sub_pl, sub_en: n.sub_en, desc_pl: n.desc_pl, desc_en: n.desc_en, icon_url: n.icon_url, link_path: n.link_path, sort: n.sort }, changes);
+    var x = await sb.rpc('admin_node_save', { p: p });
+    if (x.error) { say('lpMsg', x.error.message, true); return false; }
+    return true;
+  }
+  async function loadLaunchpadAdm() {
+    if (!regApps.length) await loadRegApps();
+    var r = await sb.rpc('admin_launchpad'), el = $('lpTree'); el.innerHTML = '';
+    if (r.error) { el.textContent = 'Błąd: ' + r.error.message + ' (czy migracja 20261226000200 jest wgrana?)'; return; }
+    lpNodes = r.data;
+    var folders = lpNodes.filter(function (n) { return n.kind === 'folder'; });
+    var par = $('lpParent'); par.innerHTML = '';
+    folders.forEach(function (f) { if (f.depth < 2 || true) { var o = document.createElement('option'); o.value = f.id; o.textContent = '— '.repeat(f.depth) + (f.title_pl || f.id); par.appendChild(o); } });
+    var ap = $('lpApp'); ap.innerHTML = ''; regApps.forEach(function (a) { var o = document.createElement('option'); o.value = a.id; o.textContent = a.title_pl + ' (' + a.id + ')'; ap.appendChild(o); });
+    function walk(parent, depth) {
+      lpNodes.filter(function (n) { return n.parent_id === parent; }).sort(function (a, b) { return a.sort - b.sort; }).forEach(function (n, i, arr) {
+        var row = document.createElement('div'); row.style.cssText = 'display:flex;gap:6px;align-items:center;padding:3px 0;padding-left:' + (depth * 22) + 'px';
+        var lab = document.createElement('span'); lab.textContent = lpTitle(n) + '  (' + n.sort + ')'; lab.style.flex = '1'; row.appendChild(lab);
+        if (n.parent_id) {
+          row.appendChild(btn('↑', 'ghost', async function () { if (i === 0) return; var o = arr[i - 1]; if (await lpSave(n, { sort: o.sort - 1 })) loadLaunchpadAdm(); }));
+          row.appendChild(btn('↓', 'ghost', async function () { if (i === arr.length - 1) return; var o = arr[i + 1]; if (await lpSave(n, { sort: o.sort + 1 })) loadLaunchpadAdm(); }));
+          var mv = document.createElement('select');
+          var o0 = document.createElement('option'); o0.textContent = 'przenieś do…'; o0.value = ''; mv.appendChild(o0);
+          folders.forEach(function (f) { if (f.id !== n.id && f.id !== n.parent_id) { var o = document.createElement('option'); o.value = f.id; o.textContent = '— '.repeat(f.depth) + (f.title_pl || f.id); mv.appendChild(o); } });
+          mv.onchange = async function () { if (mv.value && await lpSave(n, { parent_id: mv.value })) loadLaunchpadAdm(); };
+          row.appendChild(mv);
+          row.appendChild(btn(n.kind === 'folder' ? 'Usuń folder' : 'Usuń z folderu', 'ghost', async function () {
+            var x = await sb.rpc('admin_node_delete', { p_id: n.id }); if (x.error) { say('lpMsg', x.error.message, true); return; } loadLaunchpadAdm(); }));
+        }
+        el.appendChild(row);
+        if (n.kind === 'folder') walk(n.id, depth + 1);
+      });
+    }
+    var root = lpNodes.find(function (n) { return !n.parent_id; });
+    if (root) { var rr = document.createElement('div'); rr.innerHTML = '<b>Panel (root)</b>'; el.appendChild(rr); walk(root.id, 1); }
+    $('lpAdd').onclick = async function () {
+      var p = { id: $('lpId').value, parent_id: $('lpParent').value, kind: $('lpKind').value, app_id: $('lpKind').value === 'app' ? $('lpApp').value : '',
+        title_pl: $('lpTpl').value, title_en: $('lpTen').value, sub_pl: $('lpSpl').value, sub_en: $('lpSen').value, desc_pl: $('lpDpl').value, desc_en: $('lpDen').value, sort: $('lpSort').value };
+      if (p.kind === 'folder' && (!p.title_pl.trim() || !p.title_en.trim())) { say('lpMsg', 'Folder wymaga tytułu PL i EN.', true); return; }
+      var x = await sb.rpc('admin_node_save', { p: p });
+      if (x.error) { say('lpMsg', x.error.message, true); return; }
+      say('lpMsg', 'Dodano: ' + x.data); loadLaunchpadAdm();
+    };
+    $('lpPrev').onclick = async function () {
+      var x = await sb.rpc('admin_launchpad_preview', { p_email: $('lpPrevEmail').value });
+      if (x.error) { $('lpPrevOut').textContent = 'Błąd: ' + x.error.message; return; }
+      var nodes = x.data.nodes, out = [];
+      function vis(id) { return nodes.some(function (n) { return n.parent === id && (n.kind !== 'folder' || vis(n.id)); }); }
+      function w(p, d) { nodes.filter(function (n) { return n.parent === p; }).sort(function (a, b) { return a.sort - b.sort; }).forEach(function (n) {
+        if (n.kind === 'folder' && !vis(n.id)) return; out.push('  '.repeat(d) + (n.kind === 'folder' ? '[folder] ' : '') + n.title_pl); if (n.kind === 'folder') w(n.id, d + 1); }); }
+      w(x.data.root, 0); $('lpPrevOut').textContent = out.join('\n') || '(nic)';
+    };
+  }
+
   // ---------------- Messages (portal messages, SPEC_wiadomosci.md)
   function mgButtons() {
     var out = [];
@@ -1484,9 +1626,9 @@
     el.appendChild(t);
   }
 
-  var loaders = { act: loadActivity, usr: loadUsers, fil: loadFiles, ord: loadOrders, tik: loadTickets, lim: loadLimits, dl: loadDl, tok: loadTokens, msg: loadMessages };
+  var loaders = { act: loadActivity, usr: loadUsers, fil: loadFiles, ord: loadOrders, tik: loadTickets, lim: loadLimits, dl: loadDl, tok: loadTokens, msg: loadMessages, app: loadAppsReg, lp: loadLaunchpadAdm };
   function showTab(name) {
-    ['act', 'usr', 'fil', 'ord', 'tik', 'lim', 'dl', 'tok', 'msg'].forEach(function (t) { $('tab_' + t).className = (t === 'lim' || t === 'dl' ? '' : 'card') + (t === name ? '' : (t === 'lim' || t === 'dl' ? 'hidden' : ' hidden')); });
+    ['act', 'usr', 'fil', 'ord', 'tik', 'lim', 'dl', 'tok', 'msg', 'app', 'lp'].forEach(function (t) { $('tab_' + t).className = (t === 'lim' || t === 'dl' ? '' : 'card') + (t === name ? '' : (t === 'lim' || t === 'dl' ? 'hidden' : ' hidden')); });
     Array.prototype.forEach.call(document.querySelectorAll('.tabBtn'), function (b) { b.className = 'tabBtn' + (b.getAttribute('data-tab') === name ? '' : ' ghost'); });
     loaders[name]();
   }
@@ -1500,6 +1642,7 @@
     $('gate').className = 'hidden';
     $('adm').className = '';
     await loadEmails();
+    loadRegApps();   // registry -> choice lists (silent when the migration is not pushed yet)
     fillAddUsers();
     Object.keys(EVENTS).forEach(function (k) { var o = document.createElement('option'); o.value = k; o.textContent = EVENTS[k]; $('fEvent').appendChild(o); });
     Array.prototype.forEach.call(document.querySelectorAll('.tabBtn'), function (b) { b.onclick = function () { showTab(b.getAttribute('data-tab')); }; });

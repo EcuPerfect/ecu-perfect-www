@@ -165,7 +165,8 @@
 (function () {
   var cfg = window.ECUP_SUPABASE;
   var sb = window.supabase.createClient(cfg.url, cfg.key);
-  var APPS = window.ECUP_APPS || [];
+  var APPS = window.ECUP_APPS || [];   // fallback; after login replaced by the registry (rpc launchpad)
+  var LP = null;                         // launchpad tree from the database: { root, nodes[] }
   var isAdmin = false;
   // applications marked adminOnly (apps-config.js) are shown and used only for administrators (staged rollout)
   function visibleApps() { return APPS.filter(function (a) { return !a.adminOnly || isAdmin; }); }
@@ -214,10 +215,73 @@
     buildTerms(); buildFooter(); buildTiles(); syncEyes();
   }
 
-  // ---------------- application tiles
+  // ---------------- launchpad (registry + folders from the database; fallback: apps-config.js)
+  function nodeApp(n) {
+    return { id: n.app, name: { pl: n.title_pl, en: n.title_en }, sub: n.sub_pl || n.sub_en ? { pl: n.sub_pl || n.sub_en, en: n.sub_en || n.sub_pl } : null,
+             desc: { pl: n.desc_pl || '', en: n.desc_en || '' }, url: n.url, api: n.api || '', meta: n.meta || '', adminOnly: !!n.admin_only, icon: n.icon_url };
+  }
+  async function loadLaunchpad() {
+    var r = await sb.rpc('launchpad');
+    if (r.error || !r.data || !Array.isArray(r.data.nodes)) { LP = null; APPS = window.ECUP_APPS || []; buildTiles(); return; }
+    LP = r.data; var seen = {}; APPS = [];
+    LP.nodes.forEach(function (n) { if (n.kind === 'app' && !seen[n.app]) { seen[n.app] = 1; APPS.push(nodeApp(n)); } });
+    buildTiles();
+  }
+  function curFolder() {
+    var m = /[#&]folder=([a-z0-9_.-]+)/.exec(location.hash || '');
+    var id = m ? m[1] : (LP ? LP.root : null);
+    return LP && LP.nodes.some(function (n) { return n.id === id && n.kind === 'folder'; }) ? id : (LP ? LP.root : null);
+  }
+  function hasVisible(id) {   // folder shown only when it holds at least one tile the user may open
+    return LP.nodes.some(function (n) { return n.parent === id && (n.kind !== 'folder' || hasVisible(n.id)); });
+  }
+  function goFolder(id) { location.hash = id === LP.root ? '' : 'folder=' + id; buildTiles(); }
+  function tileBase(title, sub, desc, icon) {
+    var t = document.createElement('div'); t.className = 'tile';
+    var head = document.createElement('div'); head.style.cssText = 'display:flex;gap:10px;align-items:center';
+    if (icon) { var im = document.createElement('img'); im.src = icon; im.alt = ''; im.style.cssText = 'width:40px;height:40px;border-radius:8px;object-fit:cover'; head.appendChild(im); }
+    var h = document.createElement('h3'); h.textContent = title; head.appendChild(h); t.appendChild(head);
+    if (sub) { var sd = document.createElement('div'); sd.className = 'small'; sd.style.margin = '-4px 0 8px'; sd.textContent = sub; t.appendChild(sd); }
+    var p = document.createElement('p'); p.textContent = desc || ''; t.appendChild(p);
+    return t;
+  }
+  function buildCrumb(folder) {
+    var c = $('lpCrumb');
+    if (!c) { c = document.createElement('div'); c.id = 'lpCrumb'; c.className = 'small'; c.style.margin = '-6px 0 12px'; $('tiles').parentNode.insertBefore(c, $('tiles')); }
+    c.innerHTML = '';
+    if (!LP || folder === LP.root) { c.style.display = 'none'; return; }
+    c.style.display = '';
+    var path = [], id = folder;
+    while (id) { var n = LP.nodes.find(function (x) { return x.id === id; }); if (!n) break; path.unshift(n); id = n.parent; }
+    path.forEach(function (n, i) {
+      if (i) c.appendChild(document.createTextNode(' › '));
+      var label = n.id === LP.root ? tr('Panel', 'Panel') : tr(n.title_pl, n.title_en || n.title_pl);
+      if (i === path.length - 1) { var b = document.createElement('b'); b.textContent = label; c.appendChild(b); }
+      else { var a = document.createElement('a'); a.href = '#'; a.textContent = label; a.onclick = function (ev) { ev.preventDefault(); goFolder(n.id); }; c.appendChild(a); }
+    });
+  }
   function buildTiles() {
     var box = $('tiles'); box.innerHTML = '';
-    visibleApps().forEach(function (a) {
+    if (!LP) { buildCrumb(null); buildAppTiles(visibleApps(), box); return; }
+    var folder = curFolder(); buildCrumb(folder);
+    LP.nodes.filter(function (n) { return n.parent === folder; }).sort(function (a, b) { return a.sort - b.sort; }).forEach(function (n) {
+      if (n.kind === 'folder') {
+        if (!hasVisible(n.id)) return;
+        var t = tileBase(tr(n.title_pl, n.title_en || n.title_pl), tr(n.sub_pl, n.sub_en || n.sub_pl), tr(n.desc_pl, n.desc_en || n.desc_pl), n.icon_url);
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'ghost'; b.style.marginTop = '4px'; b.textContent = tr('Otwórz folder', 'Open folder');
+        b.onclick = function () { goFolder(n.id); }; t.appendChild(b); box.appendChild(t);
+      } else if (n.kind === 'portal_link') {
+        var t2 = tileBase(tr(n.title_pl, n.title_en || n.title_pl), tr(n.sub_pl, n.sub_en || n.sub_pl), tr(n.desc_pl, n.desc_en || n.desc_pl), n.icon_url);
+        var b2 = document.createElement('button'); b2.type = 'button'; b2.style.marginTop = '4px'; b2.textContent = tr('Otwórz', 'Open');
+        b2.onclick = function () { location.href = n.link_path; }; t2.appendChild(b2); box.appendChild(t2);
+      } else buildAppTiles([nodeApp(n)], box);
+    });
+  }
+  window.addEventListener('hashchange', function () { if (LP) buildTiles(); });
+
+  // ---------------- application tiles
+  function buildAppTiles(list, box) {
+    list.forEach(function (a) {
       var t = document.createElement('div'); t.className = 'tile';
       var h = document.createElement('h3'); h.textContent = L(a.name);
       var sub = a.sub ? document.createElement('div') : null; if (sub) { sub.className = 'small'; sub.style.margin = '-4px 0 8px'; sub.textContent = L(a.sub); }
@@ -398,14 +462,14 @@
     isAdmin = !r.error && !!r.data;
     $('adminLink').className = isAdmin ? '' : 'hidden';
     var pv = $('portalVer'); pv.textContent = 'ECU-Perfect: ' + (window.ECUP_PORTAL ? ECUP_PORTAL.version : '?'); pv.className = isAdmin ? 'small' : 'small hidden';
-    buildTiles();
+    loadLaunchpad();
   }
   function show(session) {
     loggedIn = !!session;
     $('authBox').className = session ? 'card hidden' : 'card';
     $('appBox').className = session ? '' : 'hidden';
     if (session) { startMessages(); legalFlow(session.user.id); $('who').textContent = session.user.email; checkAdmin(); startTickets(); loadSettings(); loadDownloads(); }
-    else { stopMessages(); isAdmin = false; mySet = []; myDl = []; $('adminLink').className = 'hidden'; $('portalVer').className = 'small hidden'; }
+    else { stopMessages(); LP = null; APPS = window.ECUP_APPS || []; isAdmin = false; mySet = []; myDl = []; $('adminLink').className = 'hidden'; $('portalVer').className = 'small hidden'; }
     buildTexts();
   }
 
