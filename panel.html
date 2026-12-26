@@ -98,6 +98,7 @@
     <span class="who"><span id="whoLab"></span> <b id="who"></b> <span id="portalVer" class="small hidden" style="margin-left:10px"></span></span>
     <span><span id="msgSlot"></span><button type="button" id="outBtn" class="ghost sm"></button></span>
   </div>
+  <div id="legalNext" class="small hidden" style="margin:-6px 0 12px"></div>
   <h2 id="appsTitle" style="font-size:1.1rem;margin:6px 0 12px"></h2>
   <div class="tiles" id="tiles"></div>
 
@@ -174,6 +175,20 @@
 
   function $(id) { return document.getElementById(id); }
   function tr(pl, en) { return window.I18N ? I18N.t(pl, en) : pl; }
+  // announcement of the next terms version (shown until it takes effect; then general.legal_version is raised in admin)
+  var LEGAL_NEXT = { from: '2027-01-02', pl: '02.01.2027', en: '2 January 2027' };
+  function legalNotice() {
+    var el = $('legalNext'); if (!el) return;
+    if (new Date().toISOString().slice(0, 10) >= LEGAL_NEXT.from) { el.className = 'small hidden'; return; }
+    el.className = 'small';
+    el.innerHTML = '';
+    el.appendChild(document.createTextNode(tr('Od ' + LEGAL_NEXT.pl + ' obowiązuje nowy ', 'From ' + LEGAL_NEXT.en + ' new ')));
+    [['regulamin.html', tr('Regulamin', 'Terms of service')], ['polityka-prywatnosci.html', tr('Polityka prywatności', 'Privacy policy')]].forEach(function (x, i) {
+      if (i) el.appendChild(document.createTextNode(tr(' i ', ' and ')));
+      var a = document.createElement('a'); a.href = x[0]; a.target = '_blank'; a.rel = 'noopener'; a.textContent = x[1]; el.appendChild(a);
+    });
+    el.appendChild(document.createTextNode(tr(' (wersja 7) – podgląd. Do tego dnia obowiązuje wersja 6.', ' (version 7) apply – preview. Version 6 applies until then.')));
+  }
   function L(o) { return o ? tr(o.pl, o.en) : ''; }
   function say(id, text, cls) { var e = $(id); e.textContent = text || ''; e.className = 'msg' + (cls ? ' ' + cls : ''); }
 
@@ -795,6 +810,7 @@
   setMode('in');
   initCaptcha();
   if (window.I18N && I18N.onChange) { I18N.onChange(buildTexts); I18N.onChange(saveLang); }
+  legalNotice(); if (window.I18N && I18N.onChange) I18N.onChange(legalNotice);
 })();
 </script>
 </body>
