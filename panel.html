@@ -176,7 +176,7 @@
   function $(id) { return document.getElementById(id); }
   function tr(pl, en) { return window.I18N ? I18N.t(pl, en) : pl; }
   // announcement of the next terms version (shown until it takes effect; then general.legal_version is raised in admin)
-  var LEGAL_NEXT = { from: '2027-01-02', pl: '02.01.2027', en: '2 January 2027' };
+  var LEGAL_NEXT = { from: '2026-12-26', pl: '26.12.2026', en: '26 December 2026' };   // past date = no announcement
   function legalNotice() {
     var el = $('legalNext'); if (!el) return;
     if (new Date().toISOString().slice(0, 10) >= LEGAL_NEXT.from) { el.className = 'small hidden'; return; }
