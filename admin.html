@@ -68,6 +68,7 @@
     <button type="button" class="tabBtn ghost" data-tab="lim">Parametry</button>
     <button type="button" class="tabBtn ghost" data-tab="dl">Pobieranie</button>
     <button type="button" class="tabBtn ghost" data-tab="tok">Tokeny</button>
+    <button type="button" class="tabBtn ghost" data-tab="msg">Wiadomości</button>
   </div>
   <div class="filters" style="margin-top:14px">
     <button type="button" class="sm ghost" id="xAll">Eksport wszystkich tabel (ZIP)</button>
@@ -299,6 +300,44 @@
     <div id="oMsg" class="msg"></div>
   </div></div>
 
+  <div id="tab_msg" class="card hidden">
+    <p class="small">Wiadomość trafia do skrzynki ✉ w panelu i aplikacjach. Jeden język (piszesz tak, jak ma przeczytać odbiorca). „Ważna” dochodzi także do osób, które wyłączyły wiadomości danej aplikacji. Użytkownicy aplikacji = konta aktywne w niej w ostatnich miesiącach (parametr general.msg_app_users_months).</p>
+    <div class="filters">
+      <select id="mgTarget"><option value="all">do wszystkich</option><option value="app">do użytkowników aplikacji</option><option value="user">do jednej osoby</option></select>
+      <input id="mgApp" placeholder="aplikacja, np. track" style="min-width:150px">
+      <input id="mgEmail" placeholder="e-mail odbiorcy" style="min-width:220px">
+      <label class="small"><input type="checkbox" id="mgImp"> ważna</label>
+      <label class="small">ważna do (puste = bez końca) <input type="date" id="mgUntil"></label>
+    </div>
+    <input id="mgTitle" placeholder="tytuł (max 80)" maxlength="80" style="width:100%;margin-top:8px">
+    <textarea id="mgBody" rows="6" maxlength="2000" placeholder="treść (max 2000, czysty tekst; adresy https://…ecu-perfect.pl będą klikalne)" style="width:100%;margin-top:8px"></textarea>
+      <div class="filters" style="margin-top:6px">
+        <input id="mgB1L" placeholder="przycisk 1: tekst (max 30)" maxlength="30" style="min-width:200px">
+        <select id="mgB1T"><option value="">– brak –</option><option value="app">aplikacja</option><option value="download">Pobieranie</option><option value="portal">strona portalu</option><option value="url">adres *.ecu-perfect.pl</option></select>
+        <input id="mgB1A" placeholder="aplikacja (dla typu aplikacja), np. track" style="min-width:150px">
+        <input id="mgB1V" placeholder="ścieżka /..., slug albo adres https://" style="min-width:260px">
+      </div>
+      <div class="filters" style="margin-top:6px">
+        <input id="mgB2L" placeholder="przycisk 2: tekst (max 30)" maxlength="30" style="min-width:200px">
+        <select id="mgB2T"><option value="">– brak –</option><option value="app">aplikacja</option><option value="download">Pobieranie</option><option value="portal">strona portalu</option><option value="url">adres *.ecu-perfect.pl</option></select>
+        <input id="mgB2A" placeholder="aplikacja (dla typu aplikacja), np. track" style="min-width:150px">
+        <input id="mgB2V" placeholder="ścieżka /..., slug albo adres https://" style="min-width:260px">
+      </div>
+      <div class="filters" style="margin-top:6px">
+        <input id="mgB3L" placeholder="przycisk 3: tekst (max 30)" maxlength="30" style="min-width:200px">
+        <select id="mgB3T"><option value="">– brak –</option><option value="app">aplikacja</option><option value="download">Pobieranie</option><option value="portal">strona portalu</option><option value="url">adres *.ecu-perfect.pl</option></select>
+        <input id="mgB3A" placeholder="aplikacja (dla typu aplikacja), np. track" style="min-width:150px">
+        <input id="mgB3V" placeholder="ścieżka /..., slug albo adres https://" style="min-width:260px">
+      </div>
+    <div class="filters" style="margin-top:10px">
+      <button type="button" class="sm" id="mgPrev">Podgląd i liczba odbiorców</button>
+      <button type="button" class="sm" id="mgSend" disabled title="Najpierw podgląd">Wyślij</button>
+      <span id="mgMsg" class="small"></span>
+    </div>
+    <div id="mgPreview" style="margin:10px 0"></div>
+    <h3 style="margin-top:18px">Ostatnie wiadomości</h3>
+    <div id="mgList" class="small"></div>
+  </div>
   <div id="tab_tok" class="card hidden">
     <p class="small">Token daje wybranej aplikacji i poziomowi dostęp do odczytu (lub akcji) przez API aplikacji, np. dla analizy przez AI. Portal tylko wydaje i sprawdza tokeny; co dany poziom oznacza i na co pozwala, ustala i pilnuje aplikacja. Pełny token pokazuje się jeden raz po utworzeniu, w bazie zostaje tylko jego skrót. Zalecany jeden poziom na token (łatwiej odwołać).</p>
     <details class="addbox" open><summary>Nowy token</summary>
@@ -396,6 +435,7 @@
 <script src="vendor/supabase.js"></script>
 <script>window.supabase || document.write('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"><\/script>');</script>
 <script src="vendor/jszip.min.js"></script>
+<script src="messages-widget.js"></script>
 <script>window.JSZip || document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"><\/script>');</script>
 <script src="supabase-config.js"></script>
 <script src="apps-config.js"></script>
@@ -1378,9 +1418,75 @@
     });
   }
 
-  var loaders = { act: loadActivity, usr: loadUsers, fil: loadFiles, ord: loadOrders, tik: loadTickets, lim: loadLimits, dl: loadDl, tok: loadTokens };
+  // ---------------- Messages (portal messages, SPEC_wiadomosci.md)
+  function mgButtons() {
+    var out = [];
+    for (var i = 1; i <= 3; i++) {
+      var ty = $('mgB' + i + 'T').value, lab = $('mgB' + i + 'L').value.trim(), v = $('mgB' + i + 'V').value.trim();
+      if (!ty) continue;
+      var t = { type: ty };
+      if (ty === 'app') { t.app = $('mgB' + i + 'A').value.trim(); t.path = v || '/'; }
+      else if (ty === 'download') t.slug = v;
+      else if (ty === 'portal') t.path = v;
+      else t.url = v;
+      out.push({ label: lab, target: t });
+    }
+    return out;
+  }
+  function mgArgs() {
+    var u = $('mgUntil').value;
+    return { p_target: $('mgTarget').value, p_app: $('mgApp').value.trim() || null, p_email: $('mgEmail').value.trim() || null,
+             p_title: $('mgTitle').value, p_body: $('mgBody').value, p_buttons: mgButtons(), p_important: $('mgImp').checked,
+             p_valid_until: u ? new Date(u + 'T23:59:59').toISOString() : null };
+  }
+  function mgDirty() { $('mgSend').disabled = true; $('mgSend').title = 'Najpierw podgląd'; }
+  async function loadMessages() {
+    ['mgTarget', 'mgApp', 'mgEmail', 'mgImp', 'mgUntil', 'mgTitle', 'mgBody', 'mgB1L', 'mgB1T', 'mgB1A', 'mgB1V', 'mgB2L', 'mgB2T', 'mgB2A', 'mgB2V', 'mgB3L', 'mgB3T', 'mgB3A', 'mgB3V']
+      .forEach(function (id) { $(id).oninput = mgDirty; $(id).onchange = mgDirty; });
+    $('mgPrev').onclick = async function () {
+      var a = mgArgs(); $('mgMsg').textContent = ''; $('mgPreview').innerHTML = '';
+      if (!a.p_title.trim() || !a.p_body.trim()) { $('mgMsg').textContent = 'Wpisz tytuł i treść.'; return; }
+      var r = await sb.rpc('admin_msg_preview', { p_target: a.p_target, p_app: a.p_app, p_email: a.p_email });
+      if (r.error) { $('mgMsg').textContent = 'Błąd: ' + r.error.message; return; }
+      var n = r.data.recipients, muted = r.data.muted;
+      var box = document.createElement('div'); box.style.cssText = 'border:1px solid #262633;border-radius:10px;padding:12px';
+      var b = document.createElement('b'); b.textContent = (a.p_important ? '\u2757 ' : '') + a.p_title; box.appendChild(b);
+      var p = document.createElement('div'); p.style.whiteSpace = 'pre-wrap'; p.style.margin = '6px 0'; p.textContent = a.p_body; box.appendChild(p);
+      a.p_buttons.forEach(function (x) { var s = document.createElement('div'); s.className = 'small';
+        s.textContent = '[' + x.label + '] → ' + (window.ECUP_MSG ? (ECUP_MSG.resolve(x.target) || 'NIEPOPRAWNY CEL') : JSON.stringify(x.target)); box.appendChild(s); });
+      $('mgPreview').appendChild(box);
+      $('mgMsg').textContent = 'Odbiorcy: ' + n + (muted && !a.p_important ? ' (w tym ' + muted + ' z wyłączonymi wiadomościami – nie dostaną)' : '') + '.';
+      $('mgSend').disabled = n === 0; $('mgSend').title = n === 0 ? 'Brak odbiorców' : '';
+    };
+    $('mgSend').onclick = async function () {
+      $('mgSend').disabled = true;
+      var r = await sb.rpc('admin_msg_send', mgArgs());
+      if (r.error) { $('mgMsg').textContent = 'Błąd: ' + r.error.message; return; }
+      $('mgMsg').textContent = 'Wysłano do ' + r.data.delivered + ' odbiorców.';
+      $('mgPreview').innerHTML = ''; renderMsgList();
+    };
+    renderMsgList();
+  }
+  async function renderMsgList() {
+    var r = await sb.rpc('admin_msg_list', { p_limit: 50 }), el = $('mgList'); el.innerHTML = '';
+    if (r.error) { el.textContent = 'Błąd: ' + r.error.message; return; }
+    if (!r.data.length) { el.textContent = 'Brak wiadomości.'; return; }
+    var t = document.createElement('table'); t.style.width = '100%';
+    var h = t.insertRow(); ['Data', 'Aplikacja', 'Nadawca', 'Tytuł', 'Odbiorcy', 'Przeczytane', ''].forEach(function (x) { var c = document.createElement('th'); c.textContent = x; h.appendChild(c); });
+    r.data.forEach(function (m) {
+      var row = t.insertRow();
+      [new Date(m.created_at).toLocaleString(), m.app, m.sender_name, (m.important ? '\u2757 ' : '') + m.title + (m.revoked_at ? ' (wycofana)' : ''), m.recipients, m.read]
+        .forEach(function (v) { row.insertCell().textContent = v; });
+      var c = row.insertCell();
+      if (!m.revoked_at) { var b = document.createElement('button'); b.type = 'button'; b.className = 'sm ghost'; b.textContent = 'Wycofaj';
+        b.onclick = async function () { var x = await sb.rpc('admin_msg_revoke', { p_message_id: m.id }); if (x.error) $('mgMsg').textContent = 'Błąd: ' + x.error.message; renderMsgList(); }; c.appendChild(b); }
+    });
+    el.appendChild(t);
+  }
+
+  var loaders = { act: loadActivity, usr: loadUsers, fil: loadFiles, ord: loadOrders, tik: loadTickets, lim: loadLimits, dl: loadDl, tok: loadTokens, msg: loadMessages };
   function showTab(name) {
-    ['act', 'usr', 'fil', 'ord', 'tik', 'lim', 'dl', 'tok'].forEach(function (t) { $('tab_' + t).className = (t === 'lim' || t === 'dl' ? '' : 'card') + (t === name ? '' : (t === 'lim' || t === 'dl' ? 'hidden' : ' hidden')); });
+    ['act', 'usr', 'fil', 'ord', 'tik', 'lim', 'dl', 'tok', 'msg'].forEach(function (t) { $('tab_' + t).className = (t === 'lim' || t === 'dl' ? '' : 'card') + (t === name ? '' : (t === 'lim' || t === 'dl' ? 'hidden' : ' hidden')); });
     Array.prototype.forEach.call(document.querySelectorAll('.tabBtn'), function (b) { b.className = 'tabBtn' + (b.getAttribute('data-tab') === name ? '' : ' ghost'); });
     loaders[name]();
   }

@@ -96,7 +96,7 @@
 <section id="appBox" class="hidden">
   <div class="row" style="justify-content:space-between;margin-bottom:14px">
     <span class="who"><span id="whoLab"></span> <b id="who"></b> <span id="portalVer" class="small hidden" style="margin-left:10px"></span></span>
-    <button type="button" id="outBtn" class="ghost sm"></button>
+    <span><span id="msgSlot"></span><button type="button" id="outBtn" class="ghost sm"></button></span>
   </div>
   <h2 id="appsTitle" style="font-size:1.1rem;margin:6px 0 12px"></h2>
   <div class="tiles" id="tiles"></div>
@@ -160,6 +160,7 @@
 <script src="apps-config.js"></script>
 <script src="portal-version.js"></script>
 <script src="ticket-widget.js"></script>
+<script src="messages-widget.js"></script>
 <script>
 (function () {
   var cfg = window.ECUP_SUPABASE;
@@ -248,7 +249,26 @@
       el.textContent = verCache[a.id];
     } catch (e) { verCache[a.id] = ''; el.textContent = ''; }
   }
+  // ---------------- portal messages (messages-widget.js) + language saved in the account (general.lang)
+  var msgW = null;
+  function startMessages() {
+    if (msgW || !window.ECUP_MSG) return;
+    msgW = ECUP_MSG.mount({ el: $('msgSlot'), app: 'portal', lang: function () { return window.I18N ? I18N.lang() : 'pl'; },
+      getToken: async function () { var s = (await sb.auth.getSession()).data.session; return s ? s.access_token : null; },
+      config: { url: cfg.url, key: cfg.key } });
+    syncLang();
+  }
+  function stopMessages() { if (msgW) { msgW.destroy(); msgW = null; } }
+  // account language wins; if empty, the current page language is saved
+  async function syncLang() {
+    var r = await sb.rpc('my_prefs'); if (r.error || !r.data) return;
+    var cur = window.I18N ? I18N.lang() : 'pl';
+    if (r.data.lang && r.data.lang !== cur && window.I18N) I18N.set(r.data.lang);
+    else if (!r.data.lang) sb.rpc('set_my_lang', { p_lang: cur });
+  }
+  async function saveLang() { if (!loggedIn || !window.I18N) return; sb.rpc('set_my_lang', { p_lang: I18N.lang() }); }
   async function openApp(a) {
+    sb.rpc('msg_unread_count', { p_app: a.id });   // records use of the application (basis of "users of an application")
     // the application runs on its own address: it gets the session in the address fragment (never sent to a server)
     var s = (await sb.auth.getSession()).data.session;
     if (!s) return;
@@ -375,8 +395,8 @@
     loggedIn = !!session;
     $('authBox').className = session ? 'card hidden' : 'card';
     $('appBox').className = session ? '' : 'hidden';
-    if (session) { legalFlow(session.user.id); $('who').textContent = session.user.email; checkAdmin(); startTickets(); loadSettings(); loadDownloads(); }
-    else { isAdmin = false; mySet = []; myDl = []; $('adminLink').className = 'hidden'; $('portalVer').className = 'small hidden'; }
+    if (session) { startMessages(); legalFlow(session.user.id); $('who').textContent = session.user.email; checkAdmin(); startTickets(); loadSettings(); loadDownloads(); }
+    else { stopMessages(); isAdmin = false; mySet = []; myDl = []; $('adminLink').className = 'hidden'; $('portalVer').className = 'small hidden'; }
     buildTexts();
   }
 
@@ -686,7 +706,7 @@
   });
   setMode('in');
   initCaptcha();
-  if (window.I18N && I18N.onChange) I18N.onChange(buildTexts);
+  if (window.I18N && I18N.onChange) { I18N.onChange(buildTexts); I18N.onChange(saveLang); }
 })();
 </script>
 </body>
