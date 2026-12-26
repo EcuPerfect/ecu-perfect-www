@@ -33,6 +33,7 @@
   button.sm { margin-top:0; padding:6px 12px; font-size:.85rem; }
   button:disabled { opacity:.5; cursor:default; }
   .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  .tabs { display:flex; gap:8px; margin:0 0 18px; flex-wrap:wrap; }
   .tabs { display:flex; gap:8px; margin-bottom:6px; }
   .tabs button { margin-top:0; }
   .tabs button.on { background:var(--red); border-color:var(--red); }
@@ -99,6 +100,14 @@
     <span><span id="msgSlot"></span><button type="button" id="outBtn" class="ghost sm"></button></span>
   </div>
   <div id="legalNext" class="small hidden" style="margin:-6px 0 12px"></div>
+  <div class="tabs" id="panelTabs">
+    <button type="button" class="tabBtn" data-tab="apps"></button>
+    <button type="button" class="tabBtn ghost" data-tab="tickets"></button>
+    <button type="button" class="tabBtn ghost" data-tab="settings"></button>
+    <button type="button" class="tabBtn ghost" data-tab="activity"></button>
+    <button type="button" class="tabBtn ghost" data-tab="account"></button>
+  </div>
+  <div class="pane" data-pane="apps">
   <h2 id="appsTitle" style="font-size:1.1rem;margin:6px 0 12px"></h2>
   <div class="tiles" id="tiles"></div>
 
@@ -108,7 +117,9 @@
     <div id="dlMsg" class="msg"></div>
   </div>
 
-  <div class="card" style="margin-top:26px">
+  </div>
+  <div class="pane hidden" data-pane="tickets">
+  <div class="card">
     <div class="row" style="justify-content:space-between">
       <h2 id="tkTitle" style="margin:0"></h2>
       <button type="button" id="tkNew" style="margin-top:0"></button>
@@ -116,21 +127,28 @@
     <div id="tkList" style="margin-top:10px"></div>
   </div>
 
-  <div class="card hidden" id="setCard" style="margin-top:26px">
+  </div>
+  <div class="pane hidden" data-pane="settings">
+  <p class="small paneEmpty hidden"></p>
+  <div class="card hidden" id="setCard">
     <h2 id="setTitle"></h2>
     <div id="setText" class="small" style="margin-top:0"></div>
     <div id="setList"></div>
     <div id="setMsg" class="msg"></div>
   </div>
 
-  <div class="card hidden" id="actCard" style="margin-top:26px">
+  </div>
+  <div class="pane hidden" data-pane="activity">
+  <div class="card hidden" id="actCard">
     <h2 id="actTitle"></h2>
     <div id="actText" class="small" style="margin-top:0"></div>
     <div id="actList"></div>
     <button type="button" id="actMore" class="ghost sm hidden"></button>
   </div>
 
-  <div class="card" style="margin-top:26px">
+  </div>
+  <div class="pane hidden" data-pane="account">
+  <div class="card">
     <h2 id="accTitle"></h2>
     <div id="pwBox" style="margin:4px 0 18px;padding-bottom:18px;border-bottom:1px solid var(--line)">
       <div id="pwTitle" style="font-weight:700;margin-bottom:6px"></div>
@@ -148,6 +166,7 @@
     <div id="accText" class="small" style="margin-top:0"></div>
     <button type="button" id="delAccBtn" class="ghost"></button>
     <div id="accMsg" class="msg"></div>
+  </div>
   </div>
 </section>
 </main>
@@ -497,7 +516,7 @@
     loggedIn = !!session;
     $('authBox').className = session ? 'card hidden' : 'card';
     $('appBox').className = session ? '' : 'hidden';
-    if (session) { startMessages(); legalFlow(session.user.id); $('who').textContent = session.user.email; checkAdmin(); startTickets(); loadSettings(); loadDownloads(); loadActivity(); }
+    if (session) { startMessages(); legalFlow(session.user.id); $('who').textContent = session.user.email; checkAdmin(); startTickets(); loadSettings(); loadDownloads(); if (tabFromHash() === 'activity') loadActivity(); }
     else { stopMessages(); if ($('actCard')) $('actCard').className = 'card hidden'; LP = null; APPS = window.ECUP_APPS || []; isAdmin = false; mySet = []; myDl = []; $('adminLink').className = 'hidden'; $('portalVer').className = 'small hidden'; }
     buildTexts();
   }
@@ -578,6 +597,31 @@
     });
   }
 
+  // ---------------- panel tabs (like admin): apps (default) / tickets / settings / activity / account; state in the address: #tab=<name>
+  var TABS = { apps: ['Aplikacje', 'Applications'], tickets: ['Zgłoszenia', 'Tickets'], settings: ['Ustawienia', 'Settings'],
+               activity: ['Moja aktywność', 'My activity'], account: ['Konto', 'Account'] };
+  function tabFromHash() {
+    var h = location.hash || '', m = /[#&]tab=([a-z]+)/.exec(h);
+    if (m && TABS[m[1]]) return m[1];
+    if (/[#&]ticket=/.test(h)) return 'tickets';
+    return 'apps';
+  }
+  function tabTexts() {
+    Array.prototype.forEach.call(document.querySelectorAll('#panelTabs .tabBtn'), function (b) { var t = TABS[b.getAttribute('data-tab')]; b.textContent = tr(t[0], t[1]); });
+    var e = document.querySelector('[data-pane="settings"] .paneEmpty'); if (e) e.textContent = tr('Brak ustawień, które możesz zmienić.', 'No settings you can change.');
+  }
+  function showTab(name, keepHash) {
+    Array.prototype.forEach.call(document.querySelectorAll('#panelTabs .tabBtn'), function (b) { b.className = 'tabBtn' + (b.getAttribute('data-tab') === name ? '' : ' ghost'); });
+    Array.prototype.forEach.call(document.querySelectorAll('#appBox .pane'), function (p) { p.className = 'pane' + (p.getAttribute('data-pane') === name ? '' : ' hidden'); });
+    if (!keepHash) {
+      if (name === 'apps') { if (/[#&]tab=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search); }
+      else if (tabFromHash() !== name) history.replaceState(null, '', location.pathname + location.search + '#tab=' + name);
+    }
+    if (name === 'activity' && loggedIn) loadActivity();
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('#panelTabs .tabBtn'), function (b) { b.onclick = function () { showTab(b.getAttribute('data-tab')); }; });
+  window.addEventListener('hashchange', function () { showTab(tabFromHash(), true); });
+
   // ---------------- My activity: the user's own entries from the activity log (rpc my_activity)
   var ACT_EV = {
     login: ['Logowanie', 'Login'], signup: ['Rejestracja konta', 'Account created'], download: ['Pobranie pliku', 'File downloaded'],
@@ -632,6 +676,7 @@
     var card = $('setCard'); if (!card) return;
     var box = $('setList'); box.innerHTML = '';
     card.className = mySet.length && loggedIn ? 'card' : 'card hidden';
+    var pe = document.querySelector('[data-pane="settings"] .paneEmpty'); if (pe) pe.className = 'small paneEmpty' + (mySet.length ? ' hidden' : '');
     mySet.forEach(function (a) {
       var wrap = document.createElement('div'); wrap.style.cssText = 'margin-top:12px';
       var lab = document.createElement('label'); lab.textContent = tr(a.title_pl || a.description, a.title_en || a.description); wrap.appendChild(lab);
@@ -855,6 +900,8 @@
   initCaptcha();
   if (window.I18N && I18N.onChange) { I18N.onChange(buildTexts); I18N.onChange(saveLang); }
   legalNotice(); if (window.I18N && I18N.onChange) I18N.onChange(legalNotice);
+  tabTexts(); if (window.I18N && I18N.onChange) I18N.onChange(tabTexts);
+  showTab(tabFromHash(), true);
 })();
 </script>
 </body>
