@@ -40,7 +40,7 @@
     h: 'margin:0 0 10px;font-size:1rem;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap',
     item: 'display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid #262633;flex-wrap:wrap',
     meta: 'color:#f2f2f6;font-size:.88rem',
-    a: 'color:#ff4b57;text-decoration:none;font-weight:600;cursor:pointer',
+    a: 'color:#ff4b57;text-decoration:underline;text-underline-offset:2px;font-weight:600;cursor:pointer',
     btn: 'padding:6px 12px;border-radius:10px;border:2px solid #262633;background:transparent;color:#f2f2f6;font-weight:700;font-size:.85rem;cursor:pointer;font-family:inherit',
     pri: 'padding:6px 12px;border-radius:10px;border:2px solid #e5202e;background:#e5202e;color:#fff;font-weight:700;font-size:.85rem;cursor:pointer;font-family:inherit',
     inp: 'flex:1;min-width:200px;padding:8px 10px;border-radius:8px;border:1px solid #262633;background:#0f0f16;color:#f2f2f6;font-family:inherit',
@@ -192,7 +192,7 @@
                   : d && d.status !== 'active' ? t('unavailable') : !d && desc['!' + m.app] ? t('noAnswer') : '';
         var top = mk('div');
         var ln = mk('a', C.a, appName + ' · ' + (title || typeName));
-        if (state === '' || state === t('noAnswer')) ln.onclick = function () { openMember(m, a); }; else ln.style.cssText = 'color:#f2f2f6;font-weight:600;text-decoration:line-through';
+        if (state === '' || state === t('noAnswer')) ln.onclick = function () { openMember(m, a); }; else ln.style.cssText = 'color:#f2f2f6;font-weight:600;text-decoration:none;cursor:default';
         top.appendChild(ln); left.appendChild(top);
         var sub = [typeName];
         if (d && d.subtitle) sub.push(d.subtitle);
