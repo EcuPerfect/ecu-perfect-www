@@ -356,6 +356,11 @@
       <div class="filters"><input id="apUrl" placeholder="adres https://…" style="min-width:280px"><input id="apApi" placeholder="API konta (opcjonalnie)" style="min-width:280px"><input id="apMeta" placeholder="adres wersji (opcjonalnie)" style="min-width:280px"></div>
       <div class="filters"><input id="apIcon" placeholder="obrazek https://… (opcjonalnie)" style="min-width:280px"><input id="apApk" placeholder="pakiet APK (opcjonalnie)" style="min-width:240px"><button type="button" class="sm" id="apSave">Zapisz aplikację</button><span id="apMsg" class="small"></span></div>
     </details>
+    <details class="addbox hidden" id="apDict" style="margin-top:14px"><summary id="apDictSum">Pojazdy – wymagania aplikacji</summary>
+      <p class="small">Pola wspólne słownika pojazdów są opcjonalne w portalu. Tu ustawiasz, które z nich ta aplikacja <b>wymaga</b> (bez nich nie da się zapisać pojazdu w tej aplikacji) albo <b>zaleca</b> (oznaczone w formularzu). Dla pól wyboru możesz ograniczyć dozwolone wartości (np. rodzaj: car). Pola własne aplikacji sprawdza sama aplikacja.</p>
+      <div class="scroll"><table><thead><tr><th>Pole</th><th>Poziom</th><th>Dozwolone wartości (tylko pola wyboru)</th></tr></thead><tbody id="apDictBody"></tbody></table></div>
+      <div id="apDictMsg" class="msg"></div>
+    </details>
   </div>
   <div id="tab_lp" class="card hidden">
     <p class="small">Pulpit = kafelki w panelu po zalogowaniu. Zawartość „Panel” widać od razu; folder to kafelek, po kliknięciu jego zawartość. Najwyżej 2 poziomy folderów. Ta sama aplikacja może być w kilku miejscach („kopiuj do…”). Puste foldery i aplikacje bez dostępu są dla użytkownika niewidoczne. Usunięcie folderu przenosi jego zawartość poziom wyżej.</p>
@@ -1559,6 +1564,33 @@
     $('apTpl').value = a.title_pl || ''; $('apTen').value = a.title_en || ''; $('apSpl').value = a.sub_pl || ''; $('apSen').value = a.sub_en || '';
     $('apDpl').value = a.desc_pl || ''; $('apDen').value = a.desc_en || ''; $('apUrl').value = a.url || ''; $('apApi').value = a.api_url || '';
     $('apMeta').value = a.meta_url || ''; $('apIcon').value = a.icon_url || ''; $('apApk').value = a.apk_package || '';
+    apDictLoad(a.id);
+  }
+  // requirements of the application in the shared vehicle dictionary (SPEC_slowniki_wspolne.md)
+  async function apDictLoad(app) {
+    var box = $('apDict'); box.className = 'addbox'; $('apDictSum').textContent = 'Pojazdy – wymagania aplikacji ' + app;
+    var r = await sb.rpc('admin_dict_requirements', { p_app: app, p_type: 'vehicle' });
+    var b = $('apDictBody'); b.innerHTML = '';
+    if (r.error) { say('apDictMsg', r.error.message, true); return; }
+    var sc = r.data.schema, req = {};
+    (sc.requirements || []).forEach(function (q) { req[q.field] = q; });
+    sc.fields.forEach(function (f) {
+      var tr = document.createElement('tr'), q = req[f.code] || {};
+      var td1 = document.createElement('td'); td1.textContent = f.name_pl + (f.core_required ? ' (zawsze wymagane)' : ''); tr.appendChild(td1);
+      var td2 = document.createElement('td'), sel = document.createElement('select');
+      [['', '—'], ['recommended', 'zalecane'], ['required', 'wymagane']].forEach(function (o) { var op = document.createElement('option'); op.value = o[0]; op.textContent = o[1]; sel.appendChild(op); });
+      sel.value = q.level || ''; td2.appendChild(sel); tr.appendChild(td2);
+      var td3 = document.createElement('td'), inp = document.createElement('input');
+      if (f.ftype === 'choice') { inp.value = (q.allowed || []).join(', '); inp.placeholder = (f.options || []).map(function (o) { return o.v; }).join(', '); inp.style.minWidth = '260px'; td3.appendChild(inp); }
+      tr.appendChild(td3);
+      async function save() {
+        var allowed = f.ftype === 'choice' && inp.value.trim() ? inp.value.split(',').map(function (x) { return x.trim(); }).filter(Boolean) : null;
+        var x = await sb.rpc('admin_dict_requirement_save', { p_app: app, p_type: 'vehicle', p_field: f.code, p_level: sel.value || null, p_allowed: allowed });
+        say('apDictMsg', x.error ? x.error.message : 'Zapisano: ' + f.name_pl + ' – ' + (sel.value ? sel.options[sel.selectedIndex].text : 'brak wymagania'), !!x.error);
+      }
+      sel.onchange = save; inp.onchange = save;
+      b.appendChild(tr);
+    });
   }
   var lpNodes = [], lpOpen = null;   // lpOpen: {node id, mode: 'folder'|'app'|'edit'} = inline form shown under that row
   // app tile: own title on this tile (override) wins over the registry title
