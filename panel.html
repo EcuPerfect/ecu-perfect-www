@@ -272,7 +272,7 @@
     return { id: n.app, name: { pl: n.title_pl, en: n.title_en }, sub: n.sub_pl || n.sub_en ? { pl: n.sub_pl || n.sub_en, en: n.sub_en || n.sub_pl } : null,
              desc: { pl: n.desc_pl || '', en: n.desc_en || '' }, url: n.url, api: n.api || '', meta: n.meta || '', adminOnly: !!n.admin_only, icon: n.icon_url,
              // login session only for own login tiles (ZASADY §Q); field missing = database before 20261227000400 (all own, login)
-             session: n.session === undefined ? true : !!n.session, external: !!n.external, orgName: n.org_name || '' };
+             session: n.kind_app !== 'miniapp' && (n.session === undefined ? true : !!n.session), external: !!n.external, orgName: n.org_name || '', kindApp: n.kind_app || 'app' };
   }
   async function loadLaunchpad() {
     var r = await sb.rpc('launchpad');
@@ -409,7 +409,8 @@
   async function openApp(a) {
     sb.rpc('msg_unread_count', { p_app: a.id });   // records use of the application (basis of "users of an application")
     // the application runs on its own address: it gets the session in the address fragment (never sent to a server)
-    if (a.session === false) { window.open(a.url, '_blank', 'noopener'); return; }   // public tile / other organization: address only, no session
+    // public tile, other organization or Mini App: address only, never the session (Mini Apps get the user through the SDK)
+    if (a.session === false || a.kindApp === 'miniapp' || /^https:\/\/(www\.)?ecu-perfect\.pl\/run\.html/i.test(a.url || '')) { window.open(a.url, '_blank', 'noopener'); return; }
     var s = (await sb.auth.getSession()).data.session;
     if (!s) return;
     window.open(a.url + '#access_token=' + encodeURIComponent(s.access_token) + '&refresh_token=' + encodeURIComponent(s.refresh_token), '_blank', 'noopener');
