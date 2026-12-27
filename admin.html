@@ -346,6 +346,7 @@
     <details class="addbox" id="apForm" style="margin-top:14px"><summary id="apFormSum">Nowa aplikacja</summary>
       <div class="filters" style="margin-top:10px">
         <input id="apId" placeholder="id (a-z, 0-9, _), niezmienne" style="min-width:160px">
+        <select id="apOrg" title="Organizacja (prowadzący aplikację)"></select>
         <select id="apStatus"><option value="active">aktywna</option><option value="suspended">zawieszona</option></select>
         <select id="apVis"><option value="all">widoczna dla wszystkich</option><option value="admin">tylko admin</option></select>
         <input id="apSort" placeholder="kolejność" style="width:90px">
@@ -355,6 +356,13 @@
       <div class="filters"><input id="apDpl" placeholder="opis PL" style="min-width:360px"><input id="apDen" placeholder="opis EN" style="min-width:360px"></div>
       <div class="filters"><input id="apUrl" placeholder="adres https://…" style="min-width:280px"><input id="apApi" placeholder="API konta (opcjonalnie)" style="min-width:280px"><input id="apMeta" placeholder="adres wersji (opcjonalnie)" style="min-width:280px"></div>
       <div class="filters"><input id="apIcon" placeholder="obrazek https://… (opcjonalnie)" style="min-width:280px"><input id="apApk" placeholder="pakiet APK (opcjonalnie)" style="min-width:240px"><button type="button" class="sm" id="apSave">Zapisz aplikację</button><span id="apMsg" class="small"></span></div>
+    </details>
+    <details class="addbox" id="orgBox" style="margin-top:14px"><summary>Organizacje (prowadzący aplikacje)</summary>
+      <p class="small">Aplikacja innej organizacji niż pl.ecuperfect może mieć tylko kafelki <b>publiczne</b> (bez przekazywania sesji logowania), bez powiązań dokumentów; na kafelku pokazuje się „Serwis zewnętrzny – prowadzi: &lt;nazwa&gt;”. Wyłącznik: status aplikacji albo całej organizacji.</p>
+      <div id="orgList"></div>
+      <div class="filters"><input id="orgId" placeholder="id, np. pl.kolega" style="min-width:160px"><input id="orgName" placeholder="nazwa (widoczna na kafelku)" style="min-width:220px"><input id="orgDomain" placeholder="domena, np. moto.example.pl" style="min-width:200px">
+        <select id="orgStatus"><option value="active">aktywna</option><option value="suspended">zawieszona</option></select>
+        <button type="button" class="sm" id="orgSave">Zapisz organizację</button><span id="orgMsg" class="small"></span></div>
     </details>
     <details class="addbox hidden" id="apDict" style="margin-top:14px"><summary id="apDictSum">Pojazdy – wymagania aplikacji</summary>
       <p class="small">Pola wspólne słownika pojazdów są opcjonalne w portalu. Tu ustawiasz, które z nich ta aplikacja <b>wymaga</b> (bez nich nie da się zapisać pojazdu w tej aplikacji) albo <b>zaleca</b> (oznaczone w formularzu). Dla pól wyboru możesz ograniczyć dozwolone wartości (np. rodzaj: car). Pola własne aplikacji sprawdza sama aplikacja.</p>
@@ -1535,6 +1543,7 @@
   }
   async function loadAppsReg() {
     var r = await loadRegApps(), el = $('apList'); el.innerHTML = '';
+    loadOrgs();
     if (r.error) { el.textContent = 'Błąd: ' + r.error.message + ' (czy migracja 20261226000200 jest wgrana?)'; return; }
     var t = document.createElement('table'); t.style.width = '100%';
     var h = t.insertRow(); ['Kolejność', 'Id', 'Nazwa kwalifikowana', 'Tytuł', 'Status', 'Widoczność', ''].forEach(function (x) { var c = document.createElement('th'); c.textContent = x; h.appendChild(c); });
@@ -1550,7 +1559,7 @@
     });
     el.appendChild(t);
     $('apSave').onclick = async function () {
-      var p = { id: $('apId').value, status: $('apStatus').value, visibility: $('apVis').value, sort: $('apSort').value,
+      var p = { id: $('apId').value, org_id: $('apOrg').value, status: $('apStatus').value, visibility: $('apVis').value, sort: $('apSort').value,
         title_pl: $('apTpl').value, title_en: $('apTen').value, sub_pl: $('apSpl').value, sub_en: $('apSen').value, desc_pl: $('apDpl').value, desc_en: $('apDen').value,
         url: $('apUrl').value, api_url: $('apApi').value, meta_url: $('apMeta').value, icon_url: $('apIcon').value, apk_package: $('apApk').value };
       var x = await sb.rpc('admin_app_save', { p: p });
@@ -1558,9 +1567,28 @@
       say('apMsg', 'Zapisano.'); loadAppsReg();
     };
   }
+  // organizations: list, add/edit, choice list in the application form
+  async function loadOrgs() {
+    var r = await sb.rpc('admin_orgs'), el = $('orgList'), sel = $('apOrg'), cur = sel.value || 'pl.ecuperfect';
+    el.innerHTML = ''; sel.innerHTML = '';
+    if (r.error) { el.textContent = 'Błąd: ' + r.error.message + ' (czy migracja 20261227000400 jest wgrana?)'; var o0 = document.createElement('option'); o0.value = 'pl.ecuperfect'; o0.textContent = 'pl.ecuperfect'; sel.appendChild(o0); return; }
+    var t = document.createElement('table'); t.style.width = '100%';
+    var h = t.insertRow(); ['Id', 'Nazwa', 'Domena', 'Status', 'Aplikacje', ''].forEach(function (x) { var c = document.createElement('th'); c.textContent = x; h.appendChild(c); });
+    r.data.forEach(function (o) {
+      var row = t.insertRow(); [o.id, o.name, o.domain, o.status === 'active' ? 'aktywna' : 'ZAWIESZONA', o.apps].forEach(function (v) { row.insertCell().textContent = v; });
+      row.insertCell().appendChild(btn('Edytuj', 'ghost', function () { $('orgId').value = o.id; $('orgName').value = o.name; $('orgDomain').value = o.domain; $('orgStatus').value = o.status; }));
+      var op = document.createElement('option'); op.value = o.id; op.textContent = o.id + ' – ' + o.name; sel.appendChild(op);
+    });
+    el.appendChild(t); sel.value = cur;
+  }
+  $('orgSave').onclick = async function () {
+    var x = await sb.rpc('admin_org_save', { p: { id: $('orgId').value, name: $('orgName').value, domain: $('orgDomain').value, status: $('orgStatus').value } });
+    if (x.error) { say('orgMsg', x.error.message, true); return; }
+    say('orgMsg', 'Zapisano.'); loadOrgs();
+  };
   function apFill(a) {
     $('apFormSum').textContent = 'Edycja aplikacji: ' + a.id; $('apId').value = a.id;
-    $('apStatus').value = a.status; $('apVis').value = a.visibility; $('apSort').value = a.sort;
+    $('apStatus').value = a.status; $('apVis').value = a.visibility; $('apOrg').value = a.org_id || 'pl.ecuperfect'; $('apSort').value = a.sort;
     $('apTpl').value = a.title_pl || ''; $('apTen').value = a.title_en || ''; $('apSpl').value = a.sub_pl || ''; $('apSen').value = a.sub_en || '';
     $('apDpl').value = a.desc_pl || ''; $('apDen').value = a.desc_en || ''; $('apUrl').value = a.url || ''; $('apApi').value = a.api_url || '';
     $('apMeta').value = a.meta_url || ''; $('apIcon').value = a.icon_url || ''; $('apApk').value = a.apk_package || '';
@@ -1594,11 +1622,19 @@
   }
   var lpNodes = [], lpOpen = null;   // lpOpen: {node id, mode: 'folder'|'app'|'edit'} = inline form shown under that row
   // app tile: own title on this tile (override) wins over the registry title
-  function lpTitle(n) { return n.kind === 'app' ? (n.title_pl ? n.title_pl + ' (' + (n.app_title_pl || n.app_id) + ')' : (n.app_title_pl || n.app_id)) : (n.title_pl || n.id); }
+  function lpTitle(n) { return n.kind === 'app' ? (n.title_pl ? n.title_pl + ' (' + (n.app_title_pl || n.app_id) + ')' : (n.app_title_pl || n.app_id)) + (n.access === 'public' ? ' 🌐' : '') : (n.title_pl || n.id); }
+  // same application with the same access mode only once per folder (a public and a login tile may sit side by side)
+  function lpDup(folder, app, access, self) { return lpNodes.some(function (x) { return x.parent_id === folder && x.app_id === app && (x.access || 'login') === (access || 'login') && x.id !== self; }); }
+  function lpAppOwn(app) { var a = regApps.find(function (x) { return x.id === app; }); return !a || (a.org_id || 'pl.ecuperfect') === 'pl.ecuperfect'; }
+  function lpAccessSelect(val) {
+    var s = document.createElement('select'); s.title = 'Dostęp do kafelka';
+    [['login', 'z logowaniem (Pulpit)'], ['public', 'publiczny 🌐 (bez logowania, też na stronie głównej)']].forEach(function (o) { var op = document.createElement('option'); op.value = o[0]; op.textContent = o[1]; s.appendChild(op); });
+    s.value = val || 'login'; return s;
+  }
   function lpSlug(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40); }
   async function lpSave(n, changes) {
     var p = Object.assign({ id: n.id, parent_id: n.parent_id, kind: n.kind, app_id: n.app_id, title_pl: n.title_pl, title_en: n.title_en,
-      sub_pl: n.sub_pl, sub_en: n.sub_en, desc_pl: n.desc_pl, desc_en: n.desc_en, icon_url: n.icon_url, link_path: n.link_path, sort: n.sort }, changes);
+      sub_pl: n.sub_pl, sub_en: n.sub_en, desc_pl: n.desc_pl, desc_en: n.desc_en, icon_url: n.icon_url, link_path: n.link_path, sort: n.sort, access: n.access || 'login' }, changes);
     var x = await sb.rpc('admin_node_save', { p: p });
     if (x.error) { say('lpMsg', x.error.message, true); return false; }
     say('lpMsg', ''); return true;
@@ -1625,9 +1661,12 @@
     var sel = document.createElement('select');
     regApps.forEach(function (a) { var o = document.createElement('option'); o.value = a.id; o.textContent = a.title_pl + ' (' + a.id + ')' + (a.status !== 'active' ? ' – zawieszona' : ''); sel.appendChild(o); });
     box.appendChild(sel);
+    var acc = lpAccessSelect(); box.appendChild(acc);
+    function fixAcc() { if (!lpAppOwn(sel.value)) acc.value = 'public'; acc.disabled = !lpAppOwn(sel.value); }   // other organizations: public only
+    sel.onchange = fixAcc; fixAcc();
     box.appendChild(btn('Dodaj aplikację', '', async function () {
-      if (lpNodes.some(function (x) { return x.parent_id === parent.id && x.app_id === sel.value; })) { say('lpMsg', 'Ta aplikacja już jest w tym folderze.', true); return; }
-      if (await lpSave({ id: parent.id + '.' + sel.value, parent_id: parent.id, kind: 'app', app_id: sel.value, sort: 100 }, {})) { lpOpen = null; loadLaunchpadAdm(); }
+      if (lpDup(parent.id, sel.value, acc.value)) { say('lpMsg', 'Ta aplikacja z tym dostępem już jest w tym folderze.', true); return; }
+      if (await lpSave({ id: parent.id + '.' + sel.value + (acc.value === 'public' ? '_public' : ''), parent_id: parent.id, kind: 'app', app_id: sel.value, sort: 100, access: acc.value }, {})) { lpOpen = null; loadLaunchpadAdm(); }
     }));
     box.appendChild(btn('Anuluj', 'ghost', function () { lpOpen = null; loadLaunchpadAdm(); }));
     return box;
@@ -1692,6 +1731,13 @@
         '. Tytuł i opis kafelka bierze się z rejestru aplikacji (zakładka Aplikacje); poniżej możesz nadać temu jednemu kafelkowi własny tekst – puste pola = tekst z rejestru.'; d.appendChild(info);
       var fo = {}; [['title_pl', 'Własny tytuł PL'], ['title_en', 'Własny tytuł EN'], ['sub_pl', 'Własny podtytuł PL'], ['sub_en', 'Własny podtytuł EN'], ['desc_pl', 'Własny opis PL'], ['desc_en', 'Własny opis EN']]
         .forEach(function (x) { var p = lpField(x[1], n[x[0]]); d.appendChild(p[0]); d.appendChild(p[1]); fo[x[0]] = p[1]; });
+      var al = document.createElement('label'); al.className = 'small'; al.style.cssText = 'display:block;margin:6px 0 2px'; al.textContent = 'Dostęp';
+      var acc = lpAccessSelect(n.access); acc.disabled = !lpAppOwn(n.app_id);
+      acc.onchange = async function () {
+        if (lpDup(n.parent_id, n.app_id, acc.value, n.id)) { say('lpMsg', 'W tym folderze jest już kafelek tej aplikacji z takim dostępem.', true); acc.value = n.access || 'login'; return; }
+        if (await lpSave(n, { access: acc.value })) { say('lpMsg', 'Zapisano dostęp: ' + acc.options[acc.selectedIndex].text); loadLaunchpadAdm(); } else acc.value = n.access || 'login'; };
+      d.appendChild(al); d.appendChild(acc);
+      if (!lpAppOwn(n.app_id)) { var nt = document.createElement('div'); nt.className = 'small'; nt.textContent = 'Aplikacja innej organizacji – tylko kafelek publiczny, bez przekazywania sesji.'; d.appendChild(nt); }
       var row3 = document.createElement('div'); row3.className = 'filters'; row3.style.margin = '8px 0';
       row3.appendChild(btn('Zapisz kafelek', '', async function () {
         var ch = {}; Object.keys(fo).forEach(function (k) { ch[k] = fo[k].value; });
@@ -1701,11 +1747,11 @@
       d.appendChild(row3);
       var row2 = document.createElement('div'); row2.className = 'filters';
       row2.appendChild(lpFolderSelect('przenieś do…', [n.parent_id], async function (to) {
-        if (lpNodes.some(function (x) { return x.parent_id === to && x.app_id === n.app_id; })) { say('lpMsg', 'Ta aplikacja już jest w wybranym folderze.', true); loadLaunchpadAdm(); return; }
+        if (lpDup(to, n.app_id, n.access, n.id)) { say('lpMsg', 'Ta aplikacja z tym dostępem już jest w wybranym folderze.', true); loadLaunchpadAdm(); return; }
         if (await lpSave(n, { parent_id: to })) loadLaunchpadAdm(); else loadLaunchpadAdm(); }));
       row2.appendChild(lpFolderSelect('kopiuj do…', [n.parent_id], async function (to) {
-        if (lpNodes.some(function (x) { return x.parent_id === to && x.app_id === n.app_id; })) { say('lpMsg', 'Ta aplikacja już jest w wybranym folderze.', true); loadLaunchpadAdm(); return; }
-        if (await lpSave({ id: to + '.' + n.app_id, parent_id: to, kind: 'app', app_id: n.app_id, sort: 100 }, {})) say('lpMsg', 'Skopiowano skrót.'); loadLaunchpadAdm(); }));
+        if (lpDup(to, n.app_id, n.access)) { say('lpMsg', 'Ta aplikacja z tym dostępem już jest w wybranym folderze.', true); loadLaunchpadAdm(); return; }
+        if (await lpSave({ id: to + '.' + n.app_id + (n.access === 'public' ? '_public' : ''), parent_id: to, kind: 'app', app_id: n.app_id, sort: 100, access: n.access || 'login' }, {})) say('lpMsg', 'Skopiowano skrót.'); loadLaunchpadAdm(); }));
       row2.appendChild(btn('Usuń z folderu', 'ghost', async function () {
         var x = await sb.rpc('admin_node_delete', { p_id: n.id }); if (x.error) { say('lpMsg', x.error.message, true); return; } lpSel = n.parent_id; loadLaunchpadAdm(); }));
       d.appendChild(row2);

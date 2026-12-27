@@ -86,7 +86,7 @@
       }); });
       var tok = await o.getToken();
       await Promise.all(foreign.map(async function (m) {
-        var a = data.apps[m.app]; if (!a || !a.doc_url || !a.active) return;
+        var a = data.apps[m.app]; if (!a || !a.doc_url || !a.active || !ownUrl(a.doc_url)) return;
         var ctl = new AbortController(); var tm = setTimeout(function () { ctl.abort(); }, 3000);
         try {
           var r = await fetch(a.doc_url + (a.doc_url.indexOf('?') >= 0 ? '&' : '?') + 'view=' + m.view_token + '&lang=' + L(), { signal: ctl.signal });
@@ -94,7 +94,7 @@
         } catch (e) { } finally { clearTimeout(tm); }
       }));
       await Promise.all(Object.keys(byApp).map(async function (app) {
-        var a = data.apps[app]; if (!a || !a.doc_url || !a.active) return;
+        var a = data.apps[app]; if (!a || !a.doc_url || !a.active || !ownUrl(a.doc_url)) return;
         var ctl = new AbortController(); var tm = setTimeout(function () { ctl.abort(); }, 3000);
         try {
           var r = await fetch(a.doc_url + (a.doc_url.indexOf('?') >= 0 ? '&' : '?') + 'items=' + byApp[app].map(encodeURIComponent).join(',') + '&lang=' + L(),
@@ -109,10 +109,12 @@
       if (cache.length) rpc('link_cache', { p_items: cache }).catch(function () { });
       return out;
     }
+    // the user token / session goes only to own application addresses (ZASADY §Q)
+    function ownUrl(u) { return /^https:\/\/([a-z0-9-]+\.)*ecu-perfect\.pl(\/|$|\?|#)/i.test(u || ''); }
     async function openMember(m, a) {
       if (m.foreign) { if (m.view_token) window.open('https://ecu-perfect.pl/v.html#' + m.view_token, '_blank', 'noopener'); return; }
       var s = o.getSession ? await o.getSession() : null;
-      if (s && s.access_token && a && a.url) {
+      if (s && s.access_token && a && a.url && ownUrl(a.url)) {
         var base = a.url + (/\/$/.test(a.url) ? '' : '/');
         window.open(base + 'open#type=' + encodeURIComponent(m.type) + '&id=' + encodeURIComponent(m.id) + '&access_token=' + encodeURIComponent(s.access_token) +
                     '&refresh_token=' + encodeURIComponent(s.refresh_token || ''), '_blank', 'noopener');

@@ -259,7 +259,9 @@
   // ---------------- launchpad (registry + folders from the database; fallback: apps-config.js)
   function nodeApp(n) {
     return { id: n.app, name: { pl: n.title_pl, en: n.title_en }, sub: n.sub_pl || n.sub_en ? { pl: n.sub_pl || n.sub_en, en: n.sub_en || n.sub_pl } : null,
-             desc: { pl: n.desc_pl || '', en: n.desc_en || '' }, url: n.url, api: n.api || '', meta: n.meta || '', adminOnly: !!n.admin_only, icon: n.icon_url };
+             desc: { pl: n.desc_pl || '', en: n.desc_en || '' }, url: n.url, api: n.api || '', meta: n.meta || '', adminOnly: !!n.admin_only, icon: n.icon_url,
+             // login session only for own login tiles (ZASADY §Q); field missing = database before 20261227000400 (all own, login)
+             session: n.session === undefined ? true : !!n.session, external: !!n.external, orgName: n.org_name || '' };
   }
   async function loadLaunchpad() {
     var r = await sb.rpc('launchpad');
@@ -337,6 +339,7 @@
       var b = document.createElement('button'); b.type = 'button'; b.textContent = tr('Otwórz', 'Open'); b.style.marginTop = '4px';
       b.onclick = function () { if (Date.now() - navLock < 600) return; openApp(a); };
       t.appendChild(h); if (sub) t.appendChild(sub); t.appendChild(p);
+      if (a.external) { var ex = document.createElement('div'); ex.className = 'small'; ex.style.margin = '0 0 8px'; ex.textContent = tr('Serwis zewnętrzny – prowadzi: ', 'External service – run by: ') + a.orgName; t.appendChild(ex); }
       if (isAdmin && a.meta) { var vl = document.createElement('div'); vl.className = 'small'; vl.style.margin = '0 0 8px'; t.appendChild(vl); showVersion(a, vl); }   // administrators only
       t.appendChild(b); box.appendChild(t);
     });
@@ -381,8 +384,12 @@
   }
   async function saveLang() { if (!loggedIn || !window.I18N) return; sb.rpc('set_my_lang', { p_lang: I18N.lang() }); }
   // message button {type:'app'}: open https://<app>.ecu-perfect.pl<path> with the login session in the fragment (like the tile)
+  function appHasSession(app) {   // own application with a login tile the user may open
+    if (!LP) return true;
+    return LP.nodes.some(function (n) { return n.kind === 'app' && n.app === app && (n.session === undefined || n.session); });
+  }
   async function openAppPath(app, path) {
-    var s = (await sb.auth.getSession()).data.session;
+    var s = appHasSession(app) ? (await sb.auth.getSession()).data.session : null;
     var url = 'https://' + app + '.ecu-perfect.pl' + path;
     if (s) url += (url.indexOf('#') >= 0 ? '&' : '#') + 'access_token=' + encodeURIComponent(s.access_token) + '&refresh_token=' + encodeURIComponent(s.refresh_token);
     sb.rpc('msg_unread_count', { p_app: app });
@@ -391,6 +398,7 @@
   async function openApp(a) {
     sb.rpc('msg_unread_count', { p_app: a.id });   // records use of the application (basis of "users of an application")
     // the application runs on its own address: it gets the session in the address fragment (never sent to a server)
+    if (a.session === false) { window.open(a.url, '_blank', 'noopener'); return; }   // public tile / other organization: address only, no session
     var s = (await sb.auth.getSession()).data.session;
     if (!s) return;
     window.open(a.url + '#access_token=' + encodeURIComponent(s.access_token) + '&refresh_token=' + encodeURIComponent(s.refresh_token), '_blank', 'noopener');
