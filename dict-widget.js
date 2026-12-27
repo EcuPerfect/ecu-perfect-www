@@ -15,11 +15,13 @@
 (function () {
   var TX = {
     pl: { choose: 'Wybierz pojazd', none: '— brak —', add: 'Nowy pojazd', edit: 'Edytuj', save: 'Zapisz', cancel: 'Anuluj', del: 'Usuń pojazd',
-          delQ: 'Usunąć pojazd „%s”? Logi, pomiary i jazdy zostają, tracą tylko wskazanie pojazdu.', name: 'Nazwa', req: 'wymagane w %s', rec: 'zalecane w %s',
+          delQ: 'Usunąć pojazd „%s”? Logi, pomiary i jazdy zostają, tracą tylko wskazanie pojazdu.', arch: 'Archiwizuj', archived: 'archiwum',
+          archQ: 'Przenieść „%s” do archiwum? Zniknie z listy wyboru we wszystkich aplikacjach, ale zostaje tam, gdzie jest używany. Usunąć albo przywrócić go można w panelu ECU-Perfect: zakładka Pojazdy.', name: 'Nazwa', req: 'wymagane w %s', rec: 'zalecane w %s',
           reqCore: 'wymagane', saved: 'Zapisano.', missing: 'Uzupełnij: %s', err: 'Błąd', newTitle: 'Nowy pojazd', editTitle: 'Pojazd',
           publicName: 'W TrackPerfect nazwę pojazdu widzą inni (wyniki, wydarzenia).', notAllowed: 'niedozwolone w %s', conflict: 'Pojazd zmieniono w międzyczasie (np. w innej aplikacji) – otwórz go ponownie.' },
     en: { choose: 'Choose a vehicle', none: '— none —', add: 'New vehicle', edit: 'Edit', save: 'Save', cancel: 'Cancel', del: 'Delete vehicle',
-          delQ: 'Delete vehicle "%s"? Logs, measurements and drives stay, they only lose the vehicle reference.', name: 'Name', req: 'required in %s', rec: 'recommended in %s',
+          delQ: 'Delete vehicle "%s"? Logs, measurements and drives stay, they only lose the vehicle reference.', arch: 'Archive', archived: 'archive',
+          archQ: 'Move "%s" to the archive? It disappears from the choice list in all applications but stays where it is used. You can delete or restore it in the ECU-Perfect panel: Vehicles tab.', name: 'Name', req: 'required in %s', rec: 'recommended in %s',
           reqCore: 'required', saved: 'Saved.', missing: 'Complete: %s', err: 'Error', newTitle: 'New vehicle', editTitle: 'Vehicle',
           publicName: 'In TrackPerfect other people see the vehicle name (results, events).', notAllowed: 'not allowed in %s', conflict: 'The vehicle was changed meanwhile (e.g. in another application) – open it again.' }
   };
@@ -79,7 +81,8 @@
       o.el.innerHTML = '';
       var row = mk('div', C.row), sel = mk('select', C.sel);
       var none = mk('option', null, o.noneLabel || t('none')); none.value = ''; sel.appendChild(none);
-      list.forEach(function (e) { var op = mk('option', null, e.name + (e.missing && e.missing.some(function (m) { return m.level === 'required'; }) ? ' ⚠' : '')); op.value = e.id; sel.appendChild(op); });
+      list.forEach(function (e) { if (e.archived_at && e.id !== cur) return;   // archived: hidden from new choices, still shown when selected
+        var op = mk('option', null, e.name + (e.archived_at ? ' (' + t('archived') + ')' : '') + (e.missing && e.missing.some(function (m) { return m.level === 'required'; }) ? ' ⚠' : '')); op.value = e.id; sel.appendChild(op); });
       sel.value = cur || '';
       sel.onchange = function () { cur = sel.value || null; draw(); if (o.onSelect) o.onSelect(selected()); };
       var bAdd = mk('button', C.btn, t('add')), bEd = mk('button', C.btn, t('edit'));
@@ -133,9 +136,13 @@
       var msg = mk('div', C.msg), row = mk('div', 'display:flex;gap:8px;flex-wrap:wrap;margin-top:14px');
       var bS = mk('button', C.pri, t('save')), bC = mk('button', C.btn, t('cancel'));
       bS.type = bC.type = 'button'; row.appendChild(bS); row.appendChild(bC);
-      if (entry) { var bD = mk('button', C.btn, t('del')); bD.type = 'button'; bD.style.marginLeft = 'auto'; row.appendChild(bD);
+      // in applications a vehicle is only archived (shared by all applications); real deletion only in the portal tab (o.allowDelete)
+      if (entry && o.allowDelete) { var bD = mk('button', C.btn, t('del')); bD.type = 'button'; bD.style.marginLeft = 'auto'; row.appendChild(bD);
         bD.onclick = async function () { if (!confirm(fmt(t('delQ'), entry.name))) return;
           try { await rpc('dict_delete', { p_id: entry.id }); if (cur === entry.id) cur = null; wrap.remove(); await load(); draw(); if (o.onSelect) o.onSelect(selected()); } catch (e) { msg.textContent = errText(e.message); } }; }
+      else if (entry && !entry.archived_at) { var bA = mk('button', C.btn, t('arch')); bA.type = 'button'; bA.style.marginLeft = 'auto'; row.appendChild(bA);
+        bA.onclick = async function () { if (!confirm(fmt(t('archQ'), entry.name))) return;
+          try { await rpc('dict_archive', { p_id: entry.id, p_archived: true }); wrap.remove(); await load(); draw(); if (o.onSelect) o.onSelect(selected()); } catch (e) { msg.textContent = errText(e.message); } }; }
       box.appendChild(row); box.appendChild(msg); wrap.appendChild(box); document.body.appendChild(wrap);
       bC.onclick = function () { wrap.remove(); };
       bS.onclick = async function () {

@@ -104,6 +104,7 @@
     <button type="button" class="tabBtn" data-tab="apps"></button>
     <button type="button" class="tabBtn ghost" data-tab="tickets"></button>
     <button type="button" class="tabBtn ghost" data-tab="settings"></button>
+    <button type="button" class="tabBtn ghost" data-tab="vehicles"></button>
     <button type="button" class="tabBtn ghost" data-tab="activity"></button>
     <button type="button" class="tabBtn ghost" data-tab="account"></button>
   </div>
@@ -137,6 +138,15 @@
     <div id="setMsg" class="msg"></div>
   </div>
 
+  </div>
+  <div class="pane hidden" data-pane="vehicles">
+  <div class="card" id="vehCard">
+    <h2 id="vehTitle"></h2>
+    <div id="vehText" class="small" style="margin-top:0"></div>
+    <div class="filters" style="margin:8px 0"><button type="button" id="vehNew" class="sm"></button><span id="vehMsg" class="small"></span></div>
+    <div id="vehList"></div>
+    <div id="vehWidget" style="display:none"></div>
+  </div>
   </div>
   <div class="pane hidden" data-pane="activity">
   <div class="card hidden" id="actCard">
@@ -188,6 +198,7 @@
 <script src="portal-version.js"></script>
 <script src="ticket-widget.js"></script>
 <script src="messages-widget.js"></script>
+<script src="dict-widget.js"></script>
 <script>
 (function () {
   var cfg = window.ECUP_SUPABASE;
@@ -524,7 +535,7 @@
     loggedIn = !!session;
     $('authBox').className = session ? 'card hidden' : 'card';
     $('appBox').className = session ? '' : 'hidden';
-    if (session) { startMessages(); legalFlow(session.user.id); $('who').textContent = session.user.email; checkAdmin(); startTickets(); loadSettings(); loadDownloads(); if (tabFromHash() === 'activity') loadActivity(); }
+    if (session) { startMessages(); legalFlow(session.user.id); $('who').textContent = session.user.email; checkAdmin(); startTickets(); loadSettings(); loadDownloads(); if (tabFromHash() === 'activity') loadActivity(); if (tabFromHash() === 'vehicles') loadVehicles(); }
     else { stopMessages(); if ($('actCard')) $('actCard').className = 'card hidden'; LP = null; APPS = window.ECUP_APPS || []; isAdmin = false; mySet = []; myDl = []; $('adminLink').className = 'hidden'; $('portalVer').className = 'small hidden'; }
     buildTexts();
   }
@@ -607,7 +618,7 @@
 
   // ---------------- panel tabs (like admin): apps (default) / tickets / settings / activity / account; state in the address: #tab=<name>
   var TABS = { apps: ['Aplikacje', 'Applications'], tickets: ['Zgłoszenia', 'Tickets'], settings: ['Ustawienia', 'Settings'],
-               activity: ['Moja aktywność', 'My activity'], account: ['Konto', 'Account'] };
+               vehicles: ['Pojazdy', 'Vehicles'], activity: ['Moja aktywność', 'My activity'], account: ['Konto', 'Account'] };
   function tabFromHash() {
     var h = location.hash || '', m = /[#&]tab=([a-z]+)/.exec(h);
     if (m && TABS[m[1]]) return m[1];
@@ -626,6 +637,7 @@
       else if (tabFromHash() !== name) history.replaceState(null, '', location.pathname + location.search + '#tab=' + name);
     }
     if (name === 'activity' && loggedIn) loadActivity();
+    if (name === 'vehicles' && loggedIn) loadVehicles();
   }
   Array.prototype.forEach.call(document.querySelectorAll('#panelTabs .tabBtn'), function (b) { b.onclick = function () { showTab(b.getAttribute('data-tab')); }; });
   window.addEventListener('hashchange', function () { showTab(tabFromHash(), true); });
@@ -665,6 +677,66 @@
     var m = $('actMore'); m.textContent = tr('Więcej', 'More');
     m.className = r.data.length === 100 ? 'ghost sm' : 'ghost sm hidden';
     m.onclick = function () { loadActivity(true); };
+  }
+
+  // ---------------- Vehicles: the shared vehicle dictionary of the platform (all applications); only here a vehicle is deleted or restored
+  var vehW = null;
+  function vehWidget() {
+    if (vehW || !window.ECUP_DICT) return vehW;
+    vehW = ECUP_DICT.mount({ el: $('vehWidget'), app: 'portal', type: 'vehicle', allowDelete: true, config: cfg,
+      lang: function () { return window.I18N ? I18N.lang() : 'pl'; },
+      getToken: async function () { var x = (await sb.auth.getSession()).data.session; return x ? x.access_token : null; },
+      onSelect: function () { loadVehicles(); } });
+    return vehW;
+  }
+  function appName(id) { var a = APPS.filter(function (x) { return x.id === id; })[0]; return a ? L(a.name) : id; }
+  async function vehCall(fn, args, ok) {
+    var r = await sb.rpc(fn, args);
+    if (r.error) { $('vehMsg').textContent = tr('Błąd: ', 'Error: ') + r.error.message; return; }
+    $('vehMsg').textContent = ok || ''; loadVehicles();
+  }
+  async function loadVehicles() {
+    $('vehTitle').textContent = tr('Pojazdy', 'Vehicles');
+    $('vehText').textContent = tr('Twoje pojazdy, wspólne dla wszystkich aplikacji. W aplikacjach pojazd można tylko zarchiwizować – usunąć i przywrócić można go tutaj. Usunięcie nie kasuje logów, pomiarów ani jazd, tracą one tylko wskazanie pojazdu.',
+                                  'Your vehicles, shared by all applications. In applications a vehicle can only be archived – delete and restore it here. Deleting keeps logs, measurements and drives, they only lose the vehicle reference.');
+    var bN = $('vehNew'); bN.textContent = tr('Nowy pojazd', 'New vehicle');
+    bN.onclick = function () { var w = vehWidget(); if (w) w.create(); };
+    var r = await sb.rpc('dict_list_all', { p_type: 'vehicle' }), box = $('vehList'); box.innerHTML = '';
+    if (r.error) { box.textContent = tr('Błąd: ', 'Error: ') + r.error.message; return; }
+    vehWidget(); if (vehW) vehW.refresh();
+    if (!r.data.length) { var e = document.createElement('p'); e.className = 'small'; e.textContent = tr('Nie masz jeszcze pojazdów.', 'You have no vehicles yet.'); box.appendChild(e); return; }
+    var t = document.createElement('table'); t.style.width = '100%';
+    var h = t.insertRow();
+    [tr('Nazwa', 'Name'), tr('Marka i model', 'Make and model'), tr('Silnik', 'Engine'), tr('Rok', 'Year'), tr('Masa', 'Mass'), tr('Opona', 'Tyre'), tr('Uwagi', 'Notes'), '']
+      .forEach(function (x) { var c = document.createElement('th'); c.textContent = x; h.appendChild(c); });
+    r.data.forEach(function (v) {
+      var d = v.data || {}, row = t.insertRow();
+      if (v.deleted_at || v.archived_at) row.style.opacity = '.6';
+      [v.name + (v.deleted_at ? ' – ' + tr('usunięty', 'deleted') : v.archived_at ? ' – ' + tr('archiwum', 'archive') : ''),
+       [d.make, d.model, d.generation].filter(Boolean).join(' '), d.engine || '', d.year || '', d.mass_kg ? d.mass_kg + ' kg' : '', d.tyre || '']
+        .forEach(function (x) { row.insertCell().textContent = x; });
+      var miss = [];
+      Object.keys(v.missing || {}).forEach(function (app) {
+        var req = (v.missing[app] || []).filter(function (m) { return m.level === 'required'; });
+        if (req.length) miss.push(appName(app) + ': ' + tr('brak ', 'missing ') + req.map(function (m) { return m.field; }).join(', '));
+      });
+      var cm = row.insertCell(); cm.className = 'small'; cm.textContent = miss.join('; ');
+      var c = row.insertCell(); c.style.whiteSpace = 'nowrap';
+      function b(label, fn, ghost) { var x = document.createElement('button'); x.type = 'button'; x.className = 'sm' + (ghost ? ' ghost' : ''); x.textContent = label; x.style.marginLeft = '4px'; x.onclick = fn; c.appendChild(x); }
+      if (v.deleted_at) {
+        b(tr('Przywróć', 'Restore'), function () { vehCall('dict_restore', { p_id: v.id }, tr('Przywrócono.', 'Restored.')); });
+      } else {
+        b(tr('Edytuj', 'Edit'), function () { var w = vehWidget(); if (w) w.edit(v.id); });
+        if (v.archived_at) b(tr('Z archiwum', 'Unarchive'), function () { vehCall('dict_archive', { p_id: v.id, p_archived: false }, tr('Przywrócono z archiwum.', 'Unarchived.')); }, true);
+        else b(tr('Archiwizuj', 'Archive'), function () { vehCall('dict_archive', { p_id: v.id, p_archived: true }, tr('Zarchiwizowano.', 'Archived.')); }, true);
+        b(tr('Usuń', 'Delete'), function () {
+          if (!confirm(tr('Usunąć pojazd „' + v.name + '” ze wszystkich aplikacji? Logi, pomiary i jazdy zostają, tracą tylko wskazanie pojazdu. Pojazd można później przywrócić.',
+                          'Delete vehicle "' + v.name + '" from all applications? Logs, measurements and drives stay, they only lose the vehicle reference. You can restore it later.'))) return;
+          vehCall('dict_delete', { p_id: v.id }, tr('Usunięto.', 'Deleted.'));
+        }, true);
+      }
+    });
+    box.appendChild(t);
   }
 
   // ---------------- Settings: parameters the administrator allowed the user to change (attribute_defs.user_editable)

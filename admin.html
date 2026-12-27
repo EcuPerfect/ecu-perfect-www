@@ -364,6 +364,22 @@
         <select id="orgStatus"><option value="active">aktywna</option><option value="suspended">zawieszona</option></select>
         <button type="button" class="sm" id="orgSave">Zapisz organizację</button><span id="orgMsg" class="small"></span></div>
     </details>
+    <details class="addbox" id="pubBox" style="margin-top:14px"><summary>Publikacje i możliwości aplikacji</summary>
+      <p class="small">Publikacja = aplikacja w portalu. Zawieszenie publikacji blokuje uruchomienie i API aplikacji w tym portalu (aplikacja jest aktywna, gdy aktywne są: aplikacja, jej organizacja i co najmniej jedna publikacja w aktywnym portalu). Możliwości (manifest) zastępują przywileje z nazwy organizacji: <b>session.handoff</b> – panel przekazuje sesję logowania (kafelek z logowaniem), <b>doc.links</b> – powiązania dokumentów, <b>miniapp.documents</b> / <b>miniapp.vehicle</b> – Mini App zapisuje dokumenty / prosi o pojazd.</p>
+      <div id="pubList"></div><span id="pubMsg" class="small"></span>
+    </details>
+    <details class="addbox" id="miniBox" style="margin-top:14px"><summary>Mini Apps – wydania</summary>
+      <p class="small">Pliki wydania publikuje <code>deploy.bat miniapp &lt;folder&gt;</code> (sprawdzenie paczki, nigdy nie nadpisuje wersji). Tu rejestrujesz wydanie (manifest pobierany z apps.ecu-perfect.pl), aktywujesz je albo cofasz do poprzedniego. Aplikacja musi być w rejestrze (zwykle pod inną organizacją niż pl.ecuperfect), mieć kafelek i możliwości <b>miniapp.documents</b> / <b>miniapp.vehicle</b>, jeśli manifest o nie prosi.</p>
+      <div class="filters"><input id="miniApp" placeholder="id aplikacji, np. powercalc" style="min-width:180px"><input id="miniVer" placeholder="wersja, np. 1.0.0" style="width:120px">
+        <button type="button" class="sm" id="miniAdd">Zarejestruj wydanie</button><button type="button" class="sm ghost" id="miniShow">Pokaż wydania</button><span id="miniMsg" class="small"></span></div>
+      <div id="miniList"></div>
+    </details>
+    <details class="addbox" id="roleBox" style="margin-top:14px"><summary>Role (operator, admin portalu, admin aplikacji)</summary>
+      <p class="small"><b>operator</b> – platforma (rejestr, statusy, limity); <b>portal_admin</b> – Pulpit i publikacje portalu; <b>app_admin</b> – administracja w jednej aplikacji (co daje, decyduje aplikacja; dawniej „admin” z profilu). Nowa aplikacja: jej twórca dostaje app_admin automatycznie.</p>
+      <div id="roleList"></div>
+      <div class="filters"><input id="roleEmail" placeholder="e-mail konta" style="min-width:220px"><select id="roleRole"><option value="app_admin">app_admin</option><option value="portal_admin">portal_admin</option><option value="operator">operator</option></select>
+        <input id="roleScope" placeholder="aplikacja / portal (np. gearbox, ecuperfect)" style="min-width:240px"><button type="button" class="sm" id="roleAdd">Dodaj rolę</button><span id="roleMsg" class="small"></span></div>
+    </details>
     <details class="addbox hidden" id="apDict" style="margin-top:14px"><summary id="apDictSum">Pojazdy – wymagania aplikacji</summary>
       <p class="small">Pola wspólne słownika pojazdów są opcjonalne w portalu. Tu ustawiasz, które z nich ta aplikacja <b>wymaga</b> (bez nich nie da się zapisać pojazdu w tej aplikacji) albo <b>zaleca</b> (oznaczone w formularzu). Dla pól wyboru możesz ograniczyć dozwolone wartości (np. rodzaj: car). Pola własne aplikacji sprawdza sama aplikacja.</p>
       <div class="scroll"><table><thead><tr><th>Pole</th><th>Poziom</th><th>Dozwolone wartości (tylko pola wyboru)</th></tr></thead><tbody id="apDictBody"></tbody></table></div>
@@ -1544,7 +1560,7 @@
   }
   async function loadAppsReg() {
     var r = await loadRegApps(), el = $('apList'); el.innerHTML = '';
-    loadOrgs();
+    loadOrgs(); loadPubs(); loadRoles();
     if (r.error) { el.textContent = 'Błąd: ' + r.error.message + ' (czy migracja 20261226000200 jest wgrana?)'; return; }
     var t = document.createElement('table'); t.style.width = '100%';
     var h = t.insertRow(); ['Kolejność', 'Id', 'Nazwa kwalifikowana', 'Tytuł', 'Status', 'Widoczność', ''].forEach(function (x) { var c = document.createElement('th'); c.textContent = x; h.appendChild(c); });
@@ -1587,6 +1603,86 @@
     var x = await sb.rpc('admin_org_save', { p: { id: $('orgId').value, name: $('orgName').value, domain: $('orgDomain').value, status: $('orgStatus').value } });
     if (x.error) { say('orgMsg', x.error.message, true); return; }
     say('orgMsg', 'Zapisano.'); loadOrgs();
+  };
+  // publications (application in a portal) and capabilities (manifest)
+  var CAPS = ['session.handoff', 'doc.links', 'miniapp.documents', 'miniapp.vehicle'];
+  async function loadPubs() {
+    var r = await sb.rpc('admin_publications'), el = $('pubList'); el.innerHTML = '';
+    if (r.error) { el.textContent = 'Błąd: ' + r.error.message + ' (czy migracja 20261227000600 jest wgrana?)'; return; }
+    var pubs = r.data.publications, caps = r.data.capabilities || {}, portals = r.data.portals;
+    var t = document.createElement('table'); t.style.width = '100%';
+    var h = t.insertRow(); ['Aplikacja'].concat(portals.map(function (p) { return 'Portal ' + p.name; })).concat(CAPS).forEach(function (x) { var c = document.createElement('th'); c.textContent = x; h.appendChild(c); });
+    regApps.forEach(function (a) {
+      var row = t.insertRow(); row.insertCell().textContent = a.id + (a.kind === 'miniapp' ? ' (Mini App)' : '');
+      portals.forEach(function (p) {
+        var pu = pubs.filter(function (x) { return x.portal_id === p.id && x.app_id === a.id; })[0], c = row.insertCell();
+        var sel = document.createElement('select');
+        [['', '— brak —'], ['active', 'aktywna'], ['suspended', 'zawieszona']].forEach(function (o) { var op = document.createElement('option'); op.value = o[0]; op.textContent = o[1]; sel.appendChild(op); });
+        sel.value = pu ? pu.status : '';
+        sel.onchange = async function () {
+          var st = sel.value || 'removed';
+          if (st !== 'active' && !confirm((st === 'removed' ? 'Usunąć publikację ' : 'Zawiesić publikację ') + a.id + ' w portalu ' + p.name + '?' + (st === 'removed' ? ' Kafelki tej aplikacji w portalu zostaną usunięte.' : ' Aplikacja przestanie działać w tym portalu od razu.'))) { sel.value = pu ? pu.status : ''; return; }
+          var x = await sb.rpc('admin_publication_set', { p_portal: p.id, p_app: a.id, p_status: st });
+          say('pubMsg', x.error ? x.error.message : 'Zapisano publikację ' + a.id + '.', !!x.error); loadPubs();
+        };
+        c.appendChild(sel);
+      });
+      CAPS.forEach(function (cp) {
+        var c = row.insertCell(), ch = document.createElement('input'); ch.type = 'checkbox'; ch.checked = (caps[a.id] || []).indexOf(cp) >= 0;
+        ch.onchange = async function () {
+          var x = await sb.rpc('admin_capability_set', { p_app: a.id, p_capability: cp, p_on: ch.checked });
+          if (x.error) { ch.checked = !ch.checked; say('pubMsg', x.error.message, true); return; }
+          say('pubMsg', 'Zapisano: ' + a.id + ' – ' + cp + (ch.checked ? ' włączone' : ' wyłączone'));
+        };
+        c.appendChild(ch);
+      });
+    });
+    el.appendChild(t);
+  }
+  async function loadRoles() {
+    var r = await sb.rpc('admin_roles'), el = $('roleList'); el.innerHTML = '';
+    if (r.error) { el.textContent = 'Błąd: ' + r.error.message; return; }
+    var t = document.createElement('table'); t.style.width = '100%';
+    var h = t.insertRow(); ['Konto', 'Rola', 'Zakres', ''].forEach(function (x) { var c = document.createElement('th'); c.textContent = x; h.appendChild(c); });
+    r.data.forEach(function (ro) {
+      var row = t.insertRow(); [ro.email, ro.role, ro.scope].forEach(function (v) { row.insertCell().textContent = v; });
+      row.insertCell().appendChild(btn('Usuń', 'ghost', async function () {
+        if (!confirm('Odebrać rolę ' + ro.role + ' (' + ro.scope + ') kontu ' + ro.email + '?')) return;
+        var x = await sb.rpc('admin_role_revoke', { p_id: ro.id }); say('roleMsg', x.error ? x.error.message : 'Odebrano.', !!x.error); loadRoles(); }));
+    });
+    el.appendChild(t);
+  }
+  // Mini App releases: register (manifest from the published files), activate / roll back
+  async function miniList() {
+    var app = $('miniApp').value.trim(), el = $('miniList'); el.innerHTML = ''; if (!app) return;
+    var r = await sb.rpc('admin_miniapp_releases', { p_app: app });
+    if (r.error) { say('miniMsg', r.error.message, true); return; }
+    if (!r.data.length) { el.textContent = 'Brak wydań.'; return; }
+    var t = document.createElement('table'); t.style.width = '100%';
+    var h = t.insertRow(); ['Wersja', 'Status', 'Uprawnienia', 'Zarejestrowano', ''].forEach(function (x) { var c = document.createElement('th'); c.textContent = x; h.appendChild(c); });
+    r.data.forEach(function (v) {
+      var row = t.insertRow(); [v.version, v.status === 'active' ? 'AKTYWNE' : 'nieaktywne', (v.manifest.permissions || []).join(', '), new Date(v.created_at).toLocaleString('pl-PL')].forEach(function (x) { row.insertCell().textContent = x; });
+      var c = row.insertCell();
+      if (v.status !== 'active') c.appendChild(btn('Aktywuj', 'ghost', async function () {
+        if (!confirm('Aktywować wersję ' + v.version + ' aplikacji ' + app + '? Użytkownicy dostaną ją przy następnym uruchomieniu.')) return;
+        var x = await sb.rpc('admin_miniapp_release_activate', { p_app: app, p_version: v.version }); say('miniMsg', x.error ? x.error.message : 'Aktywna: ' + v.version, !!x.error); miniList(); }));
+      var a = document.createElement('a'); a.href = 'https://apps.ecu-perfect.pl/' + app + '/' + v.version + '/manifest.json'; a.target = '_blank'; a.rel = 'noopener'; a.textContent = ' manifest'; c.appendChild(a);
+    });
+    el.appendChild(t);
+  }
+  $('miniShow').onclick = miniList;
+  $('miniAdd').onclick = async function () {
+    var app = $('miniApp').value.trim(), ver = $('miniVer').value.trim();
+    if (!/^[a-z][a-z0-9_]{0,29}$/.test(app) || !/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(ver)) { say('miniMsg', 'Podaj id aplikacji i wersję (np. 1.0.0).', true); return; }
+    var m;
+    try { var res = await fetch('https://apps.ecu-perfect.pl/' + app + '/' + ver + '/manifest.json', { cache: 'no-store' }); if (!res.ok) throw new Error('HTTP ' + res.status); m = await res.json(); }
+    catch (e) { say('miniMsg', 'Nie udało się pobrać manifest.json (' + e.message + ') – czy wydanie opublikowano przez deploy.bat miniapp?', true); return; }
+    var x = await sb.rpc('admin_miniapp_release_add', { p_app: app, p_manifest: m });
+    say('miniMsg', x.error ? x.error.message : 'Zarejestrowano ' + app + ' ' + ver + ' (nieaktywne – kliknij Aktywuj).', !!x.error); miniList();
+  };
+  $('roleAdd').onclick = async function () {
+    var x = await sb.rpc('admin_role_grant', { p_email: $('roleEmail').value, p_role: $('roleRole').value, p_scope: $('roleScope').value });
+    say('roleMsg', x.error ? x.error.message : 'Dodano.', !!x.error); if (!x.error) loadRoles();
   };
   function apFill(a) {
     $('apFormSum').textContent = 'Edycja aplikacji: ' + a.id; $('apId').value = a.id;
