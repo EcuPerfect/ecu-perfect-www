@@ -13,9 +13,9 @@
      portal {path} -> https://ecu-perfect.pl<path>; url {url} -> only *.ecu-perfect.pl. */
 (function () {
   var TX = {
-    pl: { title: 'Wiadomości', empty: 'Brak wiadomości.', close: 'Zamknij', del: 'Usuń', unread: 'Oznacz jako nieprzeczytaną',
+    pl: { title: 'Wiadomości', empty: 'Brak wiadomości.', close: 'Zamknij', del: 'Usuń', delQ: 'Usunąć tę wiadomość?', unread: 'Oznacz jako nieprzeczytaną',
           from: 'Od', important: 'Ważne', err: 'Nie udało się wczytać wiadomości', admin: 'ECU-Perfect', more: 'Starsze' },
-    en: { title: 'Messages', empty: 'No messages.', close: 'Close', del: 'Delete', unread: 'Mark as unread',
+    en: { title: 'Messages', empty: 'No messages.', close: 'Close', del: 'Delete', delQ: 'Delete this message?', unread: 'Mark as unread',
           from: 'From', important: 'Important', err: 'Could not load messages', admin: 'ECU-Perfect', more: 'Older' }
   };
   var CSS = {
@@ -129,7 +129,7 @@
           var un = mk('button', CSS.ghost, t.unread); un.type = 'button';
           un.onclick = async function (ev) { ev.stopPropagation(); try { await rpc('msg_mark', { p_ids: [m.id], p_read: false }); m.read = false; it.style.cssText = CSS.item + ';' + CSS.unreadItem; } catch (e) {} };
           var del = mk('button', CSS.ghost, t.del); del.type = 'button';
-          del.onclick = async function (ev) { ev.stopPropagation(); try { await rpc('msg_delete', { p_ids: [m.id] }); it.remove(); } catch (e) {} };
+          del.onclick = async function (ev) { ev.stopPropagation(); if (!confirm(t.delQ)) return; try { await rpc('msg_delete', { p_ids: [m.id] }); it.remove(); } catch (e) {} };
           act.appendChild(un); act.appendChild(del); det.appendChild(act);
           it.appendChild(det);
           it.onclick = async function () {

@@ -358,7 +358,7 @@
       <div class="filters"><input id="apIcon" placeholder="obrazek https://… (opcjonalnie)" style="min-width:280px"><input id="apApk" placeholder="pakiet APK (opcjonalnie)" style="min-width:240px"><button type="button" class="sm" id="apSave">Zapisz aplikację</button><span id="apMsg" class="small"></span></div>
     </details>
     <details class="addbox" id="orgBox" style="margin-top:14px"><summary>Organizacje (prowadzący aplikacje)</summary>
-      <p class="small">Aplikacja innej organizacji niż pl.ecuperfect może mieć tylko kafelki <b>publiczne</b> (bez przekazywania sesji logowania), bez powiązań dokumentów; na kafelku pokazuje się „Serwis zewnętrzny – prowadzi: &lt;nazwa&gt;”. Wyłącznik: status aplikacji albo całej organizacji.</p>
+      <p class="small">Aplikacja innej organizacji niż pl.ecuperfect jest otwierana <b>bez przekazywania sesji logowania</b> (kafelek publiczny albo tylko dla zalogowanych), bez powiązań dokumentów; na kafelku pokazuje się „Serwis zewnętrzny – prowadzi: &lt;nazwa&gt;”. Wyłącznik: status aplikacji albo całej organizacji.</p>
       <div id="orgList"></div>
       <div class="filters"><input id="orgId" placeholder="id, np. pl.kolega" style="min-width:160px"><input id="orgName" placeholder="nazwa (widoczna na kafelku)" style="min-width:220px"><input id="orgDomain" placeholder="domena, np. moto.example.pl" style="min-width:200px">
         <select id="orgStatus"><option value="active">aktywna</option><option value="suspended">zawieszona</option></select>
@@ -1241,6 +1241,7 @@
       td(row, r.attr_id || r.email || '');
       var c = document.createElement('td');
       c.appendChild(btn('Usuń', 'ghost', async function () {
+        if (!confirm('Usunąć regułę dostępu (' + (r.rule_type === 'all' ? 'wszyscy zalogowani' : (r.attr_id || r.email || r.rule_type)) + ')?')) return;
         var d = await sb.rpc('admin_dl_delete_rule', { p_rule: r.id });
         if (d.error) { say('dlRuleMsg', dlErr(d.error), true); return; }
         loadDl();
@@ -1553,6 +1554,7 @@
       var c = row.insertCell();
       c.appendChild(btn('Edytuj', 'ghost', function () { apFill(a); $('apForm').open = true; $('apForm').scrollIntoView({ block: 'center' }); }));
       var sw = btn(a.status === 'active' ? 'Zawieś' : 'Przywróć', 'ghost', async function () {
+        if (!confirm((a.status === 'active' ? 'Zawiesić aplikację ' : 'Przywrócić aplikację ') + a.id + '? ' + (a.status === 'active' ? 'Przestanie działać dla wszystkich od razu.' : 'Znów będzie dostępna dla uprawnionych.'))) return;
         var x = await sb.rpc('admin_app_save', { p: Object.assign({}, a, { status: a.status === 'active' ? 'suspended' : 'active' }) });
         if (x.error) { say('apMsg', x.error.message, true); return; } loadAppsReg(); });
       sw.style.marginLeft = '6px'; c.appendChild(sw);
@@ -1662,8 +1664,6 @@
     regApps.forEach(function (a) { var o = document.createElement('option'); o.value = a.id; o.textContent = a.title_pl + ' (' + a.id + ')' + (a.status !== 'active' ? ' – zawieszona' : ''); sel.appendChild(o); });
     box.appendChild(sel);
     var acc = lpAccessSelect(); box.appendChild(acc);
-    function fixAcc() { if (!lpAppOwn(sel.value)) acc.value = 'public'; acc.disabled = !lpAppOwn(sel.value); }   // other organizations: public only
-    sel.onchange = fixAcc; fixAcc();
     box.appendChild(btn('Dodaj aplikację', '', async function () {
       if (lpDup(parent.id, sel.value, acc.value)) { say('lpMsg', 'Ta aplikacja z tym dostępem już jest w tym folderze.', true); return; }
       if (await lpSave({ id: parent.id + '.' + sel.value + (acc.value === 'public' ? '_public' : ''), parent_id: parent.id, kind: 'app', app_id: sel.value, sort: 100, access: acc.value }, {})) { lpOpen = null; loadLaunchpadAdm(); }
@@ -1721,6 +1721,7 @@
       }));
       row.appendChild(lpFolderSelect('przenieś do…', [n.id, n.parent_id], async function (to) { if (await lpSave(n, { parent_id: to })) loadLaunchpadAdm(); else loadLaunchpadAdm(); }));
       row.appendChild(btn('Usuń folder', 'ghost', async function () {
+        if (!confirm('Usunąć folder „' + (n.title_pl || n.id) + '”? Jego zawartość przejdzie poziom wyżej.')) return;
         var x = await sb.rpc('admin_node_delete', { p_id: n.id }); if (x.error) { say('lpMsg', x.error.message, true); return; } lpSel = n.parent_id; loadLaunchpadAdm(); }));
       d.appendChild(row);
     }
@@ -1732,12 +1733,12 @@
       var fo = {}; [['title_pl', 'Własny tytuł PL'], ['title_en', 'Własny tytuł EN'], ['sub_pl', 'Własny podtytuł PL'], ['sub_en', 'Własny podtytuł EN'], ['desc_pl', 'Własny opis PL'], ['desc_en', 'Własny opis EN']]
         .forEach(function (x) { var p = lpField(x[1], n[x[0]]); d.appendChild(p[0]); d.appendChild(p[1]); fo[x[0]] = p[1]; });
       var al = document.createElement('label'); al.className = 'small'; al.style.cssText = 'display:block;margin:6px 0 2px'; al.textContent = 'Dostęp';
-      var acc = lpAccessSelect(n.access); acc.disabled = !lpAppOwn(n.app_id);
+      var acc = lpAccessSelect(n.access);
       acc.onchange = async function () {
         if (lpDup(n.parent_id, n.app_id, acc.value, n.id)) { say('lpMsg', 'W tym folderze jest już kafelek tej aplikacji z takim dostępem.', true); acc.value = n.access || 'login'; return; }
         if (await lpSave(n, { access: acc.value })) { say('lpMsg', 'Zapisano dostęp: ' + acc.options[acc.selectedIndex].text); loadLaunchpadAdm(); } else acc.value = n.access || 'login'; };
       d.appendChild(al); d.appendChild(acc);
-      if (!lpAppOwn(n.app_id)) { var nt = document.createElement('div'); nt.className = 'small'; nt.textContent = 'Aplikacja innej organizacji – tylko kafelek publiczny, bez przekazywania sesji.'; d.appendChild(nt); }
+      if (!lpAppOwn(n.app_id)) { var nt = document.createElement('div'); nt.className = 'small'; nt.textContent = 'Aplikacja innej organizacji – otwierana bez przekazywania sesji logowania (także na kafelku z logowaniem).'; d.appendChild(nt); }
       var row3 = document.createElement('div'); row3.className = 'filters'; row3.style.margin = '8px 0';
       row3.appendChild(btn('Zapisz kafelek', '', async function () {
         var ch = {}; Object.keys(fo).forEach(function (k) { ch[k] = fo[k].value; });
@@ -1753,6 +1754,7 @@
         if (lpDup(to, n.app_id, n.access)) { say('lpMsg', 'Ta aplikacja z tym dostępem już jest w wybranym folderze.', true); loadLaunchpadAdm(); return; }
         if (await lpSave({ id: to + '.' + n.app_id + (n.access === 'public' ? '_public' : ''), parent_id: to, kind: 'app', app_id: n.app_id, sort: 100, access: n.access || 'login' }, {})) say('lpMsg', 'Skopiowano skrót.'); loadLaunchpadAdm(); }));
       row2.appendChild(btn('Usuń z folderu', 'ghost', async function () {
+        if (!confirm('Usunąć kafelek „' + lpTitle(n) + '” z tego folderu? Aplikacja zostaje w rejestrze.')) return;
         var x = await sb.rpc('admin_node_delete', { p_id: n.id }); if (x.error) { say('lpMsg', x.error.message, true); return; } lpSel = n.parent_id; loadLaunchpadAdm(); }));
       d.appendChild(row2);
       return;
@@ -1872,7 +1874,7 @@
         .forEach(function (v) { row.insertCell().textContent = v; });
       var c = row.insertCell();
       if (!m.revoked_at) { var b = document.createElement('button'); b.type = 'button'; b.className = 'sm ghost'; b.textContent = 'Wycofaj';
-        b.onclick = async function () { var x = await sb.rpc('admin_msg_revoke', { p_message_id: m.id }); if (x.error) $('mgMsg').textContent = 'Błąd: ' + x.error.message; renderMsgList(); }; c.appendChild(b); }
+        b.onclick = async function () { if (!confirm('Wycofać tę wiadomość? Zniknie ze skrzynek odbiorców.')) return; var x = await sb.rpc('admin_msg_revoke', { p_message_id: m.id }); if (x.error) $('mgMsg').textContent = 'Błąd: ' + x.error.message; renderMsgList(); }; c.appendChild(b); }
     });
     el.appendChild(t);
   }
