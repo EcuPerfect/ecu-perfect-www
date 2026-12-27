@@ -6,6 +6,7 @@
        getToken: async function () { return '<user access token>' | null; },
        config: { url: '<supabase url>', key: '<publishable key>' },
        value: '<selected entry id>' | null,
+       noneLabel: 'pieszo / brak',             // optional: text of the empty choice (default "— brak —" / "— none —")
        onSelect: function (entry) {},        // entry chosen or saved: {id, name, data, missing, updated_at, ...}
        extra: function (formBox, entry) {}    // optional: the application adds its own fields under the shared ones
      }) -> { refresh(), edit(id), create(), selected(), destroy() }
@@ -25,7 +26,8 @@
   var ERR = {
     DICT_REQUIRED: ['Brakuje wymaganych pól: ', 'Required fields missing: '], DICT_TYRE_INVALID: ['Rozmiar opon: oczekiwano 7 cyfr (np. 2554518) albo 255/45R18.', 'Tyre size: expected 7 digits (e.g. 2554518) or 255/45R18.'],
     DICT_FIELD_RANGE: ['Wartość poza zakresem: ', 'Value out of range: '], DICT_FIELD_NUMBER: ['Wpisz liczbę: ', 'Enter a number: '],
-    DICT_FIELD_TOO_LONG: ['Za długi tekst: ', 'Text too long: '], DICT_CONFLICT: null
+    DICT_FIELD_TOO_LONG: ['Za długi tekst: ', 'Text too long: '], DICT_CONFLICT: null,
+    DICT_DELETED: ['Ten pojazd został usunięty – wybierz inny albo przywróć go. ', 'This vehicle was deleted – choose another or restore it. ']
   };
   var C = {
     row: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-family:Segoe UI,system-ui,Arial,sans-serif;color:#f2f2f6',
@@ -76,7 +78,7 @@
       if (dead) return;
       o.el.innerHTML = '';
       var row = mk('div', C.row), sel = mk('select', C.sel);
-      var none = mk('option', null, t('none')); none.value = ''; sel.appendChild(none);
+      var none = mk('option', null, o.noneLabel || t('none')); none.value = ''; sel.appendChild(none);
       list.forEach(function (e) { var op = mk('option', null, e.name + (e.missing && e.missing.some(function (m) { return m.level === 'required'; }) ? ' ⚠' : '')); op.value = e.id; sel.appendChild(op); });
       sel.value = cur || '';
       sel.onchange = function () { cur = sel.value || null; draw(); if (o.onSelect) o.onSelect(selected()); };
