@@ -530,6 +530,7 @@
 <script>window.supabase || document.write('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"><\/script>');</script>
 <script src="vendor/jszip.min.js"></script>
 <script src="messages-widget.js"></script>
+<script src="miniapps-widget.js"></script>
 <script>window.JSZip || document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"><\/script>');</script>
 <script src="supabase-config.js"></script>
 <script src="apps-config.js"></script>
@@ -1628,7 +1629,10 @@
     var t = document.createElement('table'); t.style.width = '100%';
     var h = t.insertRow(); ['Aplikacja'].concat(portals.map(function (p) { return 'Portal ' + p.name; })).concat(CAPS).forEach(function (x) { var c = document.createElement('th'); c.textContent = x; h.appendChild(c); });
     regApps.forEach(function (a) {
-      var row = t.insertRow(); row.insertCell().textContent = a.id + (a.kind === 'miniapp' ? ' (Mini App)' : '');
+      var row = t.insertRow(), c0 = row.insertCell(); c0.textContent = a.id + (a.kind === 'miniapp' ? ' (Mini App) ' : '');
+      if (a.kind === 'miniapp' && window.ECUP_MINI) c0.appendChild(btn('Usuń', 'ghost', function () {   // for good, with all user data (miniapp_delete)
+        ECUP_MINI.deleteApp(sb, DLAPI, a.id, function (pl) { return pl; }, function () { loadAppsReg(); loadSubs(); });
+      }));
       portals.forEach(function (p) {
         var pu = pubs.filter(function (x) { return x.portal_id === p.id && x.app_id === a.id; })[0], c = row.insertCell();
         var sel = document.createElement('select');

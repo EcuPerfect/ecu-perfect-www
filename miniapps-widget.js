@@ -132,7 +132,8 @@
         var o1 = btn(tr('Otwórz', 'Open'), 'ghost sm', function () { location.href = 'run.html#app=' + a.app; });
         var o2 = btn(tr('Nowa wersja', 'New version'), 'sm', function () { submitForm('release', a); }); o2.disabled = blocked;
         var o3 = btn(tr('Zmień opis kafelka', 'Change the tile'), 'ghost sm', function () { submitForm('tile', a); }); o3.disabled = blocked;
-        bx.appendChild(o1); bx.appendChild(o2); bx.appendChild(o3); r.appendChild(bx); c.appendChild(r);
+        var o4 = btn(tr('Usuń', 'Delete'), 'ghost sm', function () { deleteApp(sb, dl, a.app, tr, load); });
+        bx.appendChild(o1); bx.appendChild(o2); bx.appendChild(o3); bx.appendChild(o4); r.appendChild(bx); c.appendChild(r);
       });
     }
 
@@ -269,6 +270,24 @@
     return { refresh: load };
   }
 
+  // delete a Mini App for good (publisher or administrator): the database removes the app and every user's data in it,
+  // the downloads service removes its files; nothing can be restored – the app comes back only as a new submission
+  async function deleteApp(sb, dl, app, tr, done) {
+    var i = await sb.rpc('miniapp_delete_info', { p_app: app });
+    if (i.error) { alert(errMsg(i.error)); return; }
+    var d = i.data, name = tr(d.title_pl, d.title_en || d.title_pl) || app;
+    if (!confirm(tr('Usunąć aplikację „' + name + '” (' + app + ')?\n\nZnikną: kafelek, wszystkie wersje i dane zapisane przez użytkowników (' + d.users + ' użytkowników, ' + d.documents + ' dokumentów).\nTego nie da się cofnąć. Id „' + app + '” będzie wolne dla każdego.',
+                    'Delete the application "' + name + '" (' + app + ')?\n\nGone: the tile, all versions and data saved by users (' + d.users + ' users, ' + d.documents + ' documents).\nThis cannot be undone. The id "' + app + '" becomes free for anyone.'))) return;
+    var s = (await sb.auth.getSession()).data.session; if (!s) { alert(tr('Zaloguj się ponownie.', 'Log in again.')); return; }
+    try {
+      var res = await fetch((dl || 'https://downloads.ecu-perfect.pl').replace(/\/$/, '') + '/api/v1/miniapp/delete', { method: 'POST', headers: { 'Authorization': 'Bearer ' + s.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify({ app: app }) });
+      var j = await res.json().catch(function () { return {}; });
+      if (!res.ok || !j.ok) alert((j.messages && j.messages[0] && j.messages[0].pl) || ('HTTP ' + res.status));
+      else alert(tr('Usunięto aplikację ' + app + ' (dokumentów: ' + j.data.documents + ').', 'Deleted the application ' + app + ' (documents: ' + j.data.documents + ').'));
+    } catch (e) { alert(tr('Brak połączenia z serwerem: ', 'No connection to the server: ') + (e.message || e)); }
+    if (done) done();
+  }
+
   function mountData(o) {
     var sb = o.sb, root = o.el;
     function tr(pl, en) { return (o.lang ? o.lang() : 'pl') === 'en' ? en : pl; }
@@ -302,5 +321,5 @@
     return { refresh: load };
   }
 
-  window.ECUP_MINI = { mountCreator: mountCreator, mountData: mountData };
+  window.ECUP_MINI = { mountCreator: mountCreator, mountData: mountData, deleteApp: deleteApp };
 })();
