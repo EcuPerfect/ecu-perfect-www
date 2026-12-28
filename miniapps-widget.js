@@ -39,6 +39,15 @@
     var state = null, subs = [], fileUsed = false;
     async function token() { var s = (await sb.auth.getSession()).data.session; return s ? s.access_token : null; }
     function msg(box, text, cls) { box.textContent = text || ''; box.className = 'msg' + (cls ? ' ' + cls : ''); }
+    // test page (ZIP handed over): bring the next step into view and mark it for a moment
+    function focusOn(e) {
+      if (!o.file || !e) return;
+      setTimeout(function () {
+        e.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        e.style.outline = '2px solid #ff4b57'; e.style.outlineOffset = '4px';
+        setTimeout(function () { e.style.outline = ''; }, 2500);
+      }, 50);
+    }
 
     async function load() {
       root.innerHTML = ''; root.appendChild(el('div', 'small', tr('Wczytywanie…', 'Loading…')));
@@ -69,10 +78,25 @@
         intro.appendChild(brow);
       }
       root.appendChild(intro);
-      if (!state.submit_allowed) { intro.appendChild(el('div', 'notice', tr('Wysyłanie Mini Apps jest wyłączone dla Twojego konta.', 'Submitting Mini Apps is switched off for your account.'))); return; }
-      if (!state.submissions_open) intro.appendChild(el('div', 'notice', tr('Przyjmowanie nowych zgłoszeń jest chwilowo wstrzymane. Opublikowane aplikacje działają normalnie.', 'New submissions are paused for a while. Published applications work as usual.')));
-      renderProfile();
-      if (!state.profile) return;
+      if (!state.submit_allowed) { intro.appendChild(el('div', 'notice', tr('Wysyłanie Mini Apps jest wyłączone dla Twojego konta.', 'Submitting Mini Apps is switched off for your account.'))); focusOn(intro); return; }
+      if (!state.submissions_open) { intro.appendChild(el('div', 'notice', tr('Przyjmowanie nowych zgłoszeń jest chwilowo wstrzymane. Opublikowane aplikacje działają normalnie.', 'New submissions are paused for a while. Published applications work as usual.'))); focusOn(intro); }
+      var pend = subs.filter(function (x) { return x.status === 'pending'; })[0];
+      if (o.file && pend && state.submissions_open) {   // only one pending submission per person: say so and offer to replace it
+        var pc = el('div', 'card'); root.insertBefore(pc, intro);
+        pc.appendChild(el('h2', '', tr('Masz już wniosek oczekujący', 'You already have a pending submission')));
+        pc.appendChild(el('div', '', pend.app + ' ' + (pend.kind === 'tile' ? tr('(zmiana kafelka)', '(tile change)') : pend.version) + ' · ' + tr('wysłany ', 'sent ') + fmtDate(pend.created_at)));
+        pc.appendChild(el('div', 'small', tr('Można mieć tylko jeden wniosek naraz. Poczekaj na decyzję administratora albo wycofaj tamten wniosek i wyślij ten.', 'Only one submission at a time is possible. Wait for the administrator\'s decision or withdraw that one and send this.')));
+        var pr = el('div', 'row'); pr.style.marginTop = '10px'; pc.appendChild(pr);
+        pr.appendChild(btn(tr('Wycofaj tamten i wyślij ten', 'Withdraw that one and send this'), 'sm', async function () {
+          var x = await sb.rpc('miniapp_submission_withdraw', { p_id: pend.id }); if (x.error) { alert(errMsg(x.error)); return; } load();
+        }));
+        focusOn(pc);
+      }
+      var pcard = renderProfile();
+      if (!state.profile) {
+        if (o.file) { pcard.insertBefore(el('div', 'notice', tr('Najpierw uzupełnij profil wydawcy (raz). Po zapisaniu formularz wysyłki otworzy się sam.', 'First fill in the publisher profile (once). After saving, the sending form opens by itself.')), pcard.children[1] || null); focusOn(pcard); }
+        return;
+      }
       renderApps();
       renderSubs();
       // ZIP handed over by the test page: open the submission form with it (new application or new version of my own)
@@ -97,9 +121,9 @@
         if (p.description) c.appendChild(el('div', 'small', p.description));
         c.appendChild(btn(tr('Zmień profil', 'Edit profile'), 'ghost sm', function () { c.remove(); renderProfileForm(); }));
         c.lastChild.style.marginTop = '10px';
-        return;
+        return c;
       }
-      c.remove(); renderProfileForm();
+      c.remove(); return renderProfileForm();
     }
     function renderProfileForm() {
       var c = el('div', 'card'), p = state.profile || {};
@@ -125,6 +149,7 @@
       name.oninput = contact.oninput = upd; upd();
       row.appendChild(save); if (state.profile) row.appendChild(btn(tr('Anuluj', 'Cancel'), 'ghost', render));
       c.appendChild(row); c.appendChild(m);
+      return c;
     }
 
     // ---- my applications
@@ -178,6 +203,7 @@
       root.innerHTML = '';
       var c = el('div', 'card'); root.appendChild(c);
       c.appendChild(el('h2', '', kind === 'tile' ? tr('Zmiana kafelka: ', 'Tile change: ') + app.app : app ? tr('Nowa wersja: ', 'New version: ') + app.app : tr('Nowa aplikacja', 'New application')));
+      if (preset) { c.appendChild(el('div', 'small', tr('Sprawdź opis kafelka (wypełniony z aplikacji) i kliknij „Wyślij do zatwierdzenia” na dole.', 'Check the tile description (filled in from the app) and click "Send for approval" at the bottom.'))); focusOn(c); }
       var data = { zip: null, manifest: null, icon: null };
       var zipInfo = el('div', 'small');
       if (kind === 'release') {
@@ -200,6 +226,12 @@
             var m = JSON.parse(await mf.async('string'));
             if (app && m.id !== app.app) throw new Error(tr('id w manifest.json to "', 'id in manifest.json is "') + m.id + tr('", a ta aplikacja to "', '", this application is "') + app.app + '"');
             data.zip = f; data.manifest = m;
+            // a new application: the tile texts start from the manifest (name / description), the creator may change them
+            if (!app) {
+              var nm = m.name || {}, ds = m.description || {}, pre = { title_pl: nm.pl, title_en: nm.en, desc_pl: ds.pl, desc_en: ds.en };
+              Object.keys(pre).forEach(function (k) { if (typeof pre[k] === 'string' && t[k] && !t[k].value) t[k].value = pre[k].slice(0, k.indexOf('title') === 0 ? 60 : 300); });
+              preview();
+            }
             zipInfo.textContent = (f === preset ? tr('Plik: ', 'File: ') + f.name + ' · ' : '') + 'id: ' + m.id + ' · version: ' + m.version + ' · ' + tr('uprawnienia: ', 'permissions: ') + ((m.permissions || []).join(', ') || tr('brak', 'none')) +
               (m.vehicle && m.vehicle.fields ? ' · ' + tr('pola pojazdu: ', 'vehicle fields: ') + m.vehicle.fields.join(', ') : '');
           } catch (e) { zipInfo.className = 'msg err'; zipInfo.textContent = tr('Błąd paczki: ', 'Package error: ') + (e.message || e); }
@@ -402,6 +434,8 @@
     h3(tr('3. Zrób plik ZIP', '3. Make the ZIP file'));
     p(tr('Najlepiej, gdy AI od razu da ZIP do pobrania. Jeśli dało tylko treść plików: zapisz manifest.json i index.html w jednym folderze (np. C:\\temp\\kolko_krzyzyk\\, Notatnik → Zapisz jako → kodowanie UTF-8), kliknij folder prawym przyciskiem myszy → Wyślij do → Folder skompresowany (zip).',
       'Best if the AI gives you a ZIP to download right away. If it gave only the file contents: save manifest.json and index.html in one folder (e.g. C:\\temp\\kolko_krzyzyk\\, Notepad → Save as → UTF-8 encoding), right-click the folder → Send to → Compressed (zipped) folder.'));
+    p(tr('Własne obrazki (np. tekstury, zdjęcia, ikony – pliki png/jpg) możesz dołożyć do folderu przed spakowaniem, np. img\\klocek.png. Powiedz AI, jak się nazywają – w aplikacji używa się ich ścieżką względną: img/klocek.png. Obrazki z internetu nie działają.',
+      'Your own images (e.g. textures, photos, icons – png/jpg files) can go into the folder before zipping, e.g. img\\block.png. Tell the AI their names – the app uses them by a relative path: img/block.png. Images from the internet do not work.'));
     h3(tr('4. Przetestuj ZIP', '4. Test the ZIP'));
     p(tr('Otwórz stronę testu (Panel → Moje Mini Apps → „Testuj ZIP przed wysłaniem”), kliknij „Wybierz plik” i wskaż ZIP. Strona sprawdzi paczkę – błędy pokaże na czerwono (możesz je skopiować i wkleić AI do poprawki). Plik nie jest nigdzie wysyłany.',
       'Open the test page (Panel → My Mini Apps → "Test a ZIP before sending"), click "Choose file" and pick the ZIP. The page checks the package – errors are shown in red (you can copy them and paste them to the AI to fix). The file is not sent anywhere.'));
