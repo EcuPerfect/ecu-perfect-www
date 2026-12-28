@@ -373,6 +373,12 @@
       <div class="filters"><button type="button" class="sm ghost" id="maReload">Odśwież</button><span id="maPending" class="small"></span><span id="maMsg" class="small"></span></div>
       <div id="maList"></div>
       <div id="maDetail" style="margin-top:12px"></div>
+      <h4 style="margin:18px 0 4px">AI – tworzenie aplikacji na portalu</h4>
+      <p class="small">Tylko zalogowani; limity na konto: atrybuty <b>miniapp.ai_day</b> (domyślnie 6) i <b>miniapp.ai_week</b> (15) – zmienisz je w Parametry. Każdy opis najpierw ocenia tani model (odrzucony też się liczy). Treść opisów jest tu widoczna 30 dni.</p>
+      <div class="filters"><button type="button" class="sm ghost" id="aiOpen"></button><label class="small">Limit dzienny portalu (USD) <input id="aiCap" type="number" min="0" max="100" step="0.5" style="width:80px"></label>
+        <button type="button" class="sm ghost" id="aiCapSave">Zapisz limit</button><button type="button" class="sm ghost" id="aiReload">Odśwież</button><span id="aiAdmMsg" class="small"></span></div>
+      <div id="aiStats" class="small"></div>
+      <div id="aiRuns" class="scroll"></div>
     </details>
     <details class="addbox" id="subBox" style="margin-top:14px" open><summary id="subSum">Mini Apps – zgłoszenia twórców</summary>
       <p class="small">Twórcy wysyłają paczki z Panelu → Moje Mini Apps (kwarantanna na serwerze pobierania, nic nie jest publiczne przed zatwierdzeniem). Sprawdź: <b>Pliki i różnice</b> (co doszło/zmieniło się względem aktywnej wersji, uwagi automatycznej kontroli), <b>Podgląd</b> (aplikacja na danych testowych) i <span style="color:#ff4b57">nowe uprawnienia / pola pojazdu</span>. <b>Zatwierdź</b> robi wszystko naraz: pliki na apps.ecu-perfect.pl (z kontrolą sumy paczki), organizacja wydawcy, aplikacja, możliwości z manifestu (nigdy session.handoff), folder Aplikacje społeczności → wydawca, kafelek, aktywne wydanie, zamknięte zgłoszenie. Poprzednia wersja działa do chwili udanej publikacji.</p>
@@ -1582,7 +1588,7 @@
   }
   async function loadAppsReg() {
     var r = await loadRegApps(), el = $('apList'); el.innerHTML = '';
-    loadOrgs(); loadPubs(); loadRoles(); loadSubs(); loadMiniList();
+    loadOrgs(); loadPubs(); loadRoles(); loadSubs(); loadMiniList(); loadAiRuns();
     if (r.error) { el.textContent = 'Błąd: ' + r.error.message + ' (czy migracja 20261226000200 jest wgrana?)'; return; }
     var t = document.createElement('table'); t.style.width = '100%';
     var h = t.insertRow(); ['Kolejność', 'Id', 'Nazwa kwalifikowana', 'Tytuł', 'Status', 'Widoczność', ''].forEach(function (x) { var c = document.createElement('th'); c.textContent = x; h.appendChild(c); });
@@ -1849,6 +1855,34 @@
     rl.appendChild(t);
   }
   $('maReload').onclick = loadMiniList;
+  // ---- Mini Apps made with AI: switch, daily cost cap of the portal, last runs
+  async function loadAiRuns() {
+    var r = await sb.rpc('admin_miniapp_ai_runs', { p_limit: 50 }), el = $('aiRuns'); el.innerHTML = '';
+    if (r.error) { $('aiStats').textContent = 'Błąd: ' + r.error.message + ' (czy migracja 20261228000400 jest wgrana?)'; return; }
+    var d = r.data;
+    $('aiOpen').textContent = d.open === false ? 'Włącz tworzenie z AI' : 'Wyłącz tworzenie z AI';
+    $('aiOpen').onclick = async function () {
+      if (!confirm(d.open === false ? 'Włączyć tworzenie Mini Apps z AI?' : 'Wyłączyć tworzenie Mini Apps z AI dla wszystkich?')) return;
+      var x = await sb.rpc('admin_platform_setting_set', { p_key: 'miniapp_ai_open', p_value: d.open === false }); say('aiAdmMsg', x.error ? admErr(x.error.message) : 'Zapisano.', !!x.error); loadAiRuns(); };
+    $('aiCap').value = d.cap_usd != null ? d.cap_usd : 5;
+    $('aiStats').textContent = 'Dziś: ' + d.today_runs + ' wywołań, ' + Number(d.today_usd).toFixed(2) + ' USD z ' + Number(d.cap_usd).toFixed(2) + ' · w tym miesiącu: ' + Number(d.month_usd).toFixed(2) + ' USD · ' + (d.open === false ? 'WYŁĄCZONE' : 'włączone');
+    if (!d.runs.length) { el.textContent = 'Brak wywołań.'; return; }
+    var STAT = { running: 'trwa', ok: 'gotowe', rejected: 'odrzucone', error: 'błąd' };
+    var t = document.createElement('table'); t.style.width = '100%';
+    var h = t.insertRow(); ['Kiedy', 'Konto', 'Rodzaj', 'Status', 'Aplikacja', 'Znaków', 'Tokeny we/wy', 'USD', 'Opis / powód'].forEach(function (x) { var c = document.createElement('th'); c.textContent = x; h.appendChild(c); });
+    d.runs.forEach(function (x) {
+      var row = t.insertRow();
+      [new Date(x.created_at).toLocaleString('pl-PL'), x.email, x.kind === 'fix' ? 'poprawka' : 'nowa', STAT[x.status] || x.status, x.app || '—', x.prompt_len, x.tokens_in + ' / ' + x.tokens_out, Number(x.usd).toFixed(3)]
+        .forEach(function (v) { row.insertCell().textContent = v; });
+      var c = row.insertCell(), txt = (x.prompt || '(opis usunięty po 30 dniach)') + (x.reason ? ' → ' + x.reason : '');
+      c.textContent = txt.length > 140 ? txt.slice(0, 140) + '…' : txt; c.title = txt; if (x.status === 'rejected' || x.status === 'error') c.style.color = '#ff4b57';
+    });
+    el.appendChild(t);
+  }
+  $('aiCapSave').onclick = async function () {
+    var v = parseFloat($('aiCap').value); if (!(v >= 0 && v <= 100)) { say('aiAdmMsg', 'Podaj liczbę 0–100.', true); return; }
+    var x = await sb.rpc('admin_platform_setting_set', { p_key: 'miniapp_ai_day_usd', p_value: v }); say('aiAdmMsg', x.error ? admErr(x.error.message) : 'Zapisano limit ' + v + ' USD.', !!x.error); loadAiRuns(); };
+  $('aiReload').onclick = loadAiRuns;
   // readable texts for database errors shown in the admin (constraint names, VALIDATION prefix)
   function admErr(m) {
     m = String(m || '');
