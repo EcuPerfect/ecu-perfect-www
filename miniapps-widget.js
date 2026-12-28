@@ -8,6 +8,7 @@
 (function () {
   'use strict';
   var MAX_ZIP = 5 * 1024 * 1024, MAX_ICON = 300 * 1024, ICON_PX = 256;
+  var INSTR_URL = 'https://apps.ecu-perfect.pl/sdk/v1/MINIAPP_INSTRUKCJA_v1.txt', TEST_URL = 'https://ecu-perfect.pl/miniapp-test.html';
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function btn(text, cls, fn) { var b = el('button', cls || '', text); b.type = 'button'; b.onclick = fn; return b; }
   function field(box, label, input) { var l = el('label', '', label); box.appendChild(l); box.appendChild(input); return input; }
@@ -52,9 +53,19 @@
       intro.appendChild(el('h2', '', tr('Moje Mini Apps', 'My Mini Apps')));
       intro.appendChild(el('div', 'small', tr('Mini App to prosta aplikacja (HTML + JavaScript, np. zrobiona z pomocą AI), która działa w portalu w bezpiecznej ramce. Wyślij paczkę ZIP – administrator ją sprawdzi i zatwierdzi. Po zatwierdzeniu aplikacja pojawi się w Panelu → Aplikacje społeczności, w folderze z Twoją nazwą wydawcy.',
         'A Mini App is a simple application (HTML + JavaScript, e.g. made with AI help) that runs in the portal in a secure frame. Send a ZIP package – the administrator checks and approves it. After approval it appears in Panel → Community applications, in a folder with your publisher name.')));
-      if (!o.file) {   // in the panel: link to the test page (on the test page itself the ZIP is already chosen)
-        var tb = btn(tr('Testuj ZIP przed wysłaniem', 'Test a ZIP before sending'), 'ghost sm', function () { location.href = 'miniapp-test.html'; });
-        tb.style.marginTop = '10px'; intro.appendChild(tb);
+      if (!o.file) {   // in the panel: short how-to, instruction link, test page and help (on the test page the ZIP is already chosen)
+        var ol = el('ol', 'small'); ol.style.cssText = 'margin:10px 0 0 18px;padding:0';
+        [tr('Opisz AI (ChatGPT, Claude, Gemini…), jaką aplikację chcesz, i podaj mu instrukcję (link niżej). Gotowy przykład promptu jest w „Pomoc”.', 'Describe to an AI (ChatGPT, Claude, Gemini…) the application you want and give it the instruction (link below). A ready prompt example is in "Help".'),
+         tr('AI odda plik ZIP (albo dwa pliki – spakuj je do ZIP).', 'The AI gives you a ZIP file (or two files – zip them).'),
+         tr('Przetestuj ZIP: „Testuj ZIP przed wysłaniem”.', 'Test the ZIP: "Test a ZIP before sending".'),
+         tr('Wyślij do publikacji – administrator sprawdzi i zatwierdzi.', 'Send it for publication – the administrator checks and approves it.')].forEach(function (x) { ol.appendChild(el('li', '', x)); });
+        intro.appendChild(ol);
+        var il = el('div', 'small'); il.style.marginTop = '8px'; il.appendChild(document.createTextNode(tr('Instrukcja dla AI: ', 'Instruction for the AI: ')));
+        var ia = el('a', '', INSTR_URL); ia.href = INSTR_URL; ia.target = '_blank'; ia.rel = 'noopener'; il.appendChild(ia); intro.appendChild(il);
+        var brow = el('div', 'row'); brow.style.marginTop = '10px';
+        brow.appendChild(btn(tr('Testuj ZIP przed wysłaniem', 'Test a ZIP before sending'), 'ghost sm', function () { location.href = 'miniapp-test.html'; }));
+        brow.appendChild(btn(tr('Pomoc', 'Help'), 'ghost sm', function () { showHelp({ lang: o.lang }); }));
+        intro.appendChild(brow);
       }
       root.appendChild(intro);
       if (!state.submit_allowed) { intro.appendChild(el('div', 'notice', tr('Wysyłanie Mini Apps jest wyłączone dla Twojego konta.', 'Submitting Mini Apps is switched off for your account.'))); return; }
@@ -321,5 +332,94 @@
     return { refresh: load };
   }
 
-  window.ECUP_MINI = { mountCreator: mountCreator, mountData: mountData, deleteApp: deleteApp };
+  // ---------------- help: how to make a Mini App with an AI (prompt to copy, AI without web access, ZIP, test, send) with screenshots
+  var PROMPT = {
+    pl: 'Cześć! Chcę zrobić prostą aplikację (Mini App) do portalu ECU-Perfect. Nie jestem programistą – prowadź mnie krok po kroku, prostym językiem.\n\n' +
+      'Instrukcja, jak takie aplikacje się buduje, jest tutaj:\n' + INSTR_URL + '\nPrzeczytaj ją w całości, zanim zaczniesz. Jeśli nie możesz otworzyć tego adresu, napisz mi to od razu – wkleję treść.\n\n' +
+      'MOJA APLIKACJA – gra w kółko i krzyżyk:\n- plansza 3x3, gra z komputerem (do wyboru: łatwy – losowe ruchy, trudny – nie da się wygrać) albo we dwie osoby na jednym ekranie,\n- wybór, kto zaczyna,\n- licznik wygranych / przegranych / remisów,\n' +
+      '- zapis wyniku każdej skończonej partii w portalu (data, tryb, poziom, kto wygrał), a pod planszą historia ostatnich 10 partii z możliwością usunięcia wpisu,\n- teksty po polsku i angielsku, ładnie i czytelnie na telefonie i komputerze.\nNie potrzebuję dostępu do pojazdów.\n\n' +
+      'JAK MI TO DAĆ (wybierz pierwszy sposób, który możesz wykonać):\nA) Jeśli masz dostęp do mojego dysku (Windows): zapisz pliki w folderze C:\\temp\\<id aplikacji>\\, spakuj go do C:\\temp\\<id aplikacji>.zip i napisz mi dokładne ścieżki. Nie zmieniaj niczego poza folderem C:\\temp.\n' +
+      'B) Jeśli nie masz dostępu do dysku, ale możesz przygotować plik do pobrania: daj mi gotowy plik ZIP do pobrania (manifest.json i index.html w środku).\n' +
+      'C) Jeśli nie możesz ani A, ani B: podaj pełną treść obu plików (bez skrótów) i napisz, jak je zapisać w C:\\temp\\<id aplikacji>\\ Notatnikiem (kodowanie UTF-8) i jak spakować ten folder do ZIP.\nW ZIP-ie ma być prawdziwa linia SDK z instrukcji (nie atrapa).\n\n' +
+      'NA KOŃCU napisz mi krótko, co dalej: jak przetestować ZIP na stronie ' + TEST_URL + ', jak go wysłać do portalu i co zrobić, jeśli portal pokaże błąd paczki (wkleję Ci komunikat, a Ty poprawisz pliki).',
+    en: 'Hi! I want to make a simple application (Mini App) for the ECU-Perfect portal. I am not a programmer – guide me step by step in plain language.\n\n' +
+      'The instruction on how such applications are built is here:\n' + INSTR_URL + '\nRead all of it before you start (it is in Polish – that is fine). If you cannot open this address, tell me straight away – I will paste the content.\n\n' +
+      'MY APPLICATION – a tic-tac-toe game:\n- 3x3 board, play against the computer (choose: easy – random moves, hard – unbeatable) or two players on one screen,\n- choice of who starts,\n- counter of wins / losses / draws,\n' +
+      '- save the result of every finished game in the portal (date, mode, level, who won), and below the board the history of the last 10 games with the option to delete an entry,\n- texts in Polish and English, nice and readable on a phone and a computer.\nI do not need access to vehicles.\n\n' +
+      'HOW TO GIVE IT TO ME (choose the first way you can do):\nA) If you have access to my disk (Windows): save the files in the folder C:\\temp\\<application id>\\, zip it to C:\\temp\\<application id>.zip and tell me the exact paths. Do not change anything outside C:\\temp.\n' +
+      'B) If you have no disk access but can prepare a file to download: give me a ready ZIP file to download (manifest.json and index.html inside).\n' +
+      'C) If you can do neither A nor B: give me the full content of both files (no shortcuts) and tell me how to save them in C:\\temp\\<application id>\\ with Notepad (UTF-8 encoding) and how to zip that folder.\nThe ZIP must contain the real SDK line from the instruction (not the mock).\n\n' +
+      'AT THE END tell me briefly what next: how to test the ZIP on ' + TEST_URL + ', how to send it to the portal and what to do if the portal shows a package error (I will paste the message and you fix the files).'
+  };
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+    return new Promise(function (res, rej) {
+      var ta = document.createElement('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;left:-9999px'; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy') ? res() : rej(new Error('copy')); } catch (e) { rej(e); } ta.remove();
+    });
+  }
+  function showHelp(opts) {
+    var lg = (opts && opts.lang ? opts.lang() : 'pl') === 'en' ? 'en' : 'pl';
+    function tr(pl, en) { return lg === 'en' ? en : pl; }
+    var img = (opts && opts.imgBase) || 'img/miniapps/';
+    var ov = el('div'); ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:100;display:flex;align-items:flex-start;justify-content:center;padding:20px;overflow:auto';
+    var box = el('div'); box.style.cssText = 'background:#15151d;color:#f2f2f6;border:1px solid #262633;border-radius:12px;padding:22px;max-width:860px;width:100%;line-height:1.55;font-size:.95rem';
+    function close() { ov.remove(); document.removeEventListener('keydown', esc); }
+    function esc(e) { if (e.key === 'Escape') close(); }
+    document.addEventListener('keydown', esc); ov.onclick = function (e) { if (e.target === ov) close(); };
+    var head = el('div'); head.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:10px';
+    head.appendChild(el('h2', '', tr('Pomoc – jak zrobić Mini App z pomocą AI', 'Help – how to make a Mini App with AI'))); head.firstChild.style.margin = '0';
+    var cb = btn(tr('Zamknij', 'Close'), 'ghost sm', close); head.appendChild(cb); box.appendChild(head);
+    function h3(t) { var x = el('h3', '', t); x.style.cssText = 'margin:20px 0 6px;font-size:1.05rem;color:#ff4b57'; box.appendChild(x); }
+    function p(t) { var x = el('p', '', t); x.style.margin = '6px 0'; box.appendChild(x); return x; }
+    function shot(name, alt) { var im = el('img'); im.src = img + name + '-' + lg + '.png'; im.alt = alt; im.loading = 'lazy'; im.style.cssText = 'display:block;width:100%;border:1px solid #262633;border-radius:8px;margin:8px 0'; im.onerror = function () { im.remove(); }; box.appendChild(im); }
+    var msg = el('div', 'small'); msg.style.cssText = 'min-height:1.2em;color:#5fd48a';
+    h3(tr('1. Skopiuj prompt i wklej go do czatu z AI', '1. Copy the prompt and paste it into an AI chat'));
+    p(tr('Przykład: gra w kółko i krzyżyk. Zmień tylko część „MOJA APLIKACJA” na opis swojej aplikacji. Instrukcja dla AI: ', 'Example: a tic-tac-toe game. Only change the "MY APPLICATION" part to describe your application. Instruction for the AI: ')).appendChild((function () { var a = el('a', '', INSTR_URL); a.href = INSTR_URL; a.target = '_blank'; a.rel = 'noopener'; a.style.color = '#ff4b57'; return a; })());
+    var pre = el('textarea'); pre.readOnly = true; pre.value = PROMPT[lg]; pre.rows = 12; pre.style.cssText = 'width:100%;box-sizing:border-box;background:#0f0f16;color:#f2f2f6;border:1px solid #262633;border-radius:8px;padding:10px;font:inherit;font-size:.85rem';
+    box.appendChild(pre);
+    var r1 = el('div', 'row'); r1.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin-top:8px';
+    r1.appendChild(btn(tr('Kopiuj prompt', 'Copy the prompt'), 'sm', function () { copyText(PROMPT[lg]).then(function () { msg.textContent = tr('Skopiowano. Wklej w czacie z AI (Ctrl+V).', 'Copied. Paste it into the AI chat (Ctrl+V).'); }, function () { pre.select(); msg.textContent = tr('Zaznaczyłem tekst – naciśnij Ctrl+C.', 'Text selected – press Ctrl+C.'); }); }));
+    var full = btn(tr('Kopiuj prompt razem z instrukcją', 'Copy the prompt with the instruction'), 'ghost sm', async function () {
+      full.disabled = true; msg.textContent = tr('Pobieranie instrukcji…', 'Fetching the instruction…');
+      try {
+        var res = await fetch(INSTR_URL, { cache: 'no-store' }); if (!res.ok) throw new Error('HTTP ' + res.status);
+        var txt = await res.text();
+        var all = PROMPT[lg].replace(INSTR_URL + '\n', INSTR_URL + tr(' (pełna treść instrukcji jest na końcu tej wiadomości – nie musisz otwierać adresu)\n', ' (the full instruction is at the end of this message – you do not need to open the address)\n')) +
+          '\n\n===== ' + tr('INSTRUKCJA', 'INSTRUCTION') + ' =====\n\n' + txt;
+        await copyText(all); msg.textContent = tr('Skopiowano prompt i całą instrukcję (' + Math.round(all.length / 1000) + ' tys. znaków). Wklej w czacie z AI (Ctrl+V).', 'Copied the prompt and the whole instruction (' + Math.round(all.length / 1000) + 'k characters). Paste it into the AI chat (Ctrl+V).');
+      } catch (e) { msg.textContent = tr('Nie udało się pobrać instrukcji (' + e.message + '). Otwórz link instrukcji, zaznacz całość (Ctrl+A), skopiuj (Ctrl+C) i wklej do czatu pod promptem.', 'Could not fetch the instruction (' + e.message + '). Open the instruction link, select all (Ctrl+A), copy (Ctrl+C) and paste it into the chat under the prompt.'); }
+      full.disabled = false;
+    });
+    r1.appendChild(full); box.appendChild(r1); box.appendChild(msg);
+    h3(tr('2. AI nie otwiera linku?', '2. The AI does not open the link?'));
+    p(tr('Część czatów nie potrafi otworzyć podanego adresu – np. darmowy Gemini na stronie gemini.google.com odpowiada, że nie może go otworzyć. Wtedy użyj przycisku „Kopiuj prompt razem z instrukcją” i wklej wszystko jednym Ctrl+V. Dobry czat sam powie, że nie widzi linku; jeśli pisze kod „na ślepo” (np. używa localStorage albo alert), to znak, że instrukcji nie przeczytał.',
+      'Some chats cannot open the given address – e.g. the free Gemini at gemini.google.com answers that it cannot open it. Then use "Copy the prompt with the instruction" and paste everything with one Ctrl+V. A good chat tells you it cannot see the link; if it writes code "blindly" (e.g. uses localStorage or alert), it did not read the instruction.'));
+    h3(tr('3. Zrób plik ZIP', '3. Make the ZIP file'));
+    p(tr('Najlepiej, gdy AI od razu da ZIP do pobrania. Jeśli dało tylko treść plików: zapisz manifest.json i index.html w jednym folderze (np. C:\\temp\\kolko_krzyzyk\\, Notatnik → Zapisz jako → kodowanie UTF-8), kliknij folder prawym przyciskiem myszy → Wyślij do → Folder skompresowany (zip).',
+      'Best if the AI gives you a ZIP to download right away. If it gave only the file contents: save manifest.json and index.html in one folder (e.g. C:\\temp\\kolko_krzyzyk\\, Notepad → Save as → UTF-8 encoding), right-click the folder → Send to → Compressed (zipped) folder.'));
+    h3(tr('4. Przetestuj ZIP', '4. Test the ZIP'));
+    p(tr('Otwórz stronę testu (Panel → Moje Mini Apps → „Testuj ZIP przed wysłaniem”), kliknij „Wybierz plik” i wskaż ZIP. Strona sprawdzi paczkę – błędy pokaże na czerwono (możesz je skopiować i wkleić AI do poprawki). Plik nie jest nigdzie wysyłany.',
+      'Open the test page (Panel → My Mini Apps → "Test a ZIP before sending"), click "Choose file" and pick the ZIP. The page checks the package – errors are shown in red (you can copy them and paste them to the AI to fix). The file is not sent anywhere.'));
+    shot('help-test-check', tr('Sprawdzona paczka na stronie testu', 'Checked package on the test page'));
+    p(tr('Kliknij „Uruchom test” – aplikacja działa jak w portalu, na danych testowych (zapisy znikają po zamknięciu strony). Pod aplikacją możesz podejrzeć, co zapisała.',
+      'Click "Run test" – the application works like in the portal, on test data (saves disappear when the page is closed). Below the application you can see what it saved.'));
+    shot('help-test-run', tr('Aplikacja uruchomiona w teście', 'Application running in the test'));
+    h3(tr('5. Wyślij do publikacji', '5. Send it for publication'));
+    p(tr('Na stronie testu kliknij „Wyślij do publikacji” (albo w Panelu → Moje Mini Apps → „Wyślij nową aplikację”). Za pierwszym razem uzupełnij profil wydawcy (nazwa widoczna na kafelku, kontakt dla użytkowników). Wpisz tytuł i opis kafelka po polsku i angielsku, dodaj obrazek (zostanie przycięty do kwadratu) i sprawdź podgląd kafelka. Jeśli aplikacja ma działać także bez logowania, zaznacz prośbę o kafelek publiczny.',
+      'On the test page click "Send for publication" (or Panel → My Mini Apps → "Send a new application"). The first time, fill in the publisher profile (name shown on the tile, contact for users). Enter the tile title and description in Polish and English, add an image (it is cropped to a square) and check the tile preview. If the application should also work without login, tick the request for a public tile.'));
+    shot('help-submit', tr('Formularz wysyłki z podglądem kafelka', 'Submission form with the tile preview'));
+    h3(tr('6. Podgląd i decyzja administratora', '6. Preview and the administrator\'s decision'));
+    p(tr('W „Moje zgłoszenia” przycisk „Podgląd” uruchamia wysłaną paczkę z serwera, na danych testowych. Administrator dostaje zgłoszenie automatycznie i zatwierdza je albo odrzuca z uwagami – zobaczysz je w „Moje zgłoszenia” i w Panel → Zgłoszenia.',
+      'In "My submissions" the "Preview" button runs the sent package from the server, on test data. The administrator gets the submission automatically and approves it or rejects it with remarks – you will see them in "My submissions" and in Panel → Tickets.'));
+    shot('help-submissions', tr('Moje zgłoszenia z przyciskiem Podgląd', 'My submissions with the Preview button'));
+    shot('help-preview', tr('Podgląd zgłoszenia', 'Submission preview'));
+    h3(tr('7. Po zatwierdzeniu', '7. After approval'));
+    p(tr('Aplikacja jest w Panel → Aplikacje społeczności → folder z Twoją nazwą wydawcy (kafelek publiczny także na stronie głównej). Poprawki: zmień pliki, podnieś "version" w manifest.json (np. 1.0.0 → 1.0.1) i wyślij „Nową wersję” – do zatwierdzenia działa dotychczasowa. „Usuń” usuwa aplikację na stałe, razem z danymi zapisanymi w niej przez użytkowników.',
+      'The application is in Panel → Community applications → the folder with your publisher name (a public tile also on the home page). Fixes: change the files, raise "version" in manifest.json (e.g. 1.0.0 → 1.0.1) and send a "New version" – the current one works until it is approved. "Delete" removes the application for good, together with the data users saved in it.'));
+    var r2 = el('div'); r2.style.marginTop = '16px'; r2.appendChild(btn(tr('Zamknij', 'Close'), 'ghost', close)); box.appendChild(r2);
+    ov.appendChild(box); document.body.appendChild(ov);
+  }
+
+  window.ECUP_MINI = { mountCreator: mountCreator, mountData: mountData, deleteApp: deleteApp, showHelp: showHelp, INSTR_URL: INSTR_URL };
 })();
