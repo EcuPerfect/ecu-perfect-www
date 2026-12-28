@@ -1750,7 +1750,7 @@
       row.appendChild(btn('Podgląd', 'ghost', function () { window.open('run.html#preview=' + s.id, '_blank', 'noopener'); }));
     }
     if (s.status === 'pending') {
-      var lab = document.createElement('label'); lab.className = 'small'; var cb = document.createElement('input'); cb.type = 'checkbox'; lab.appendChild(cb);
+      var lab = document.createElement('label'); lab.className = 'small'; var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!s.request_public; lab.appendChild(cb);   // publisher asked for a public tile: checked by default, untick to refuse
       lab.appendChild(document.createTextNode(' kafelek publiczny 🌐' + (s.request_public ? ' (wydawca prosi)' : '')));
       if (s.kind === 'release') row.appendChild(lab);
       row.appendChild(btn('Zatwierdź', '', async function () {
