@@ -1,6 +1,7 @@
 /* ECU-Perfect – Mini Apps in the panel (panel.html):
-     ECUP_MINI.mountCreator({ el, sb, lang, dl })  tab "Moje Mini Apps": publisher profile, my Mini Apps, submissions, sending a new
-                                                   application / version (ZIP) or a tile change for the operator's approval
+     ECUP_MINI.mountCreator({ el, sb, lang, dl, file })  tab "Moje Mini Apps": publisher profile, my Mini Apps, submissions, sending a
+                                                   new application / version (ZIP) or a tile change for the operator's approval;
+                                                   file = ZIP already chosen (miniapp-test.html): the form opens with it once the profile is there
      ECUP_MINI.mountData({ el, sb, lang })         "Moje dane aplikacji": documents of Mini Apps per application – export (JSON), delete
    Decisions are taken by the database (publisher_profile_*, miniapp_submit_begin, miniapp_my_*); the files go to the downloads
    service (POST <dl>/api/v1/miniapp/submit), which checks the package and keeps it in quarantine until the operator approves it. */
@@ -34,7 +35,7 @@
   function mountCreator(o) {
     var sb = o.sb, root = o.el, dl = (o.dl || 'https://downloads.ecu-perfect.pl').replace(/\/$/, '');
     function tr(pl, en) { return (o.lang ? o.lang() : 'pl') === 'en' ? en : pl; }
-    var state = null, subs = [];
+    var state = null, subs = [], fileUsed = false;
     async function token() { var s = (await sb.auth.getSession()).data.session; return s ? s.access_token : null; }
     function msg(box, text, cls) { box.textContent = text || ''; box.className = 'msg' + (cls ? ' ' + cls : ''); }
 
@@ -51,6 +52,10 @@
       intro.appendChild(el('h2', '', tr('Moje Mini Apps', 'My Mini Apps')));
       intro.appendChild(el('div', 'small', tr('Mini App to prosta aplikacja (HTML + JavaScript, np. zrobiona z pomocą AI), która działa w portalu w bezpiecznej ramce. Wyślij paczkę ZIP – administrator ją sprawdzi i zatwierdzi. Po zatwierdzeniu aplikacja pojawi się w Panelu → Aplikacje społeczności, w folderze z Twoją nazwą wydawcy.',
         'A Mini App is a simple application (HTML + JavaScript, e.g. made with AI help) that runs in the portal in a secure frame. Send a ZIP package – the administrator checks and approves it. After approval it appears in Panel → Community applications, in a folder with your publisher name.')));
+      if (!o.file) {   // in the panel: link to the test page (on the test page itself the ZIP is already chosen)
+        var tb = btn(tr('Testuj ZIP przed wysłaniem', 'Test a ZIP before sending'), 'ghost sm', function () { location.href = 'miniapp-test.html'; });
+        tb.style.marginTop = '10px'; intro.appendChild(tb);
+      }
       root.appendChild(intro);
       if (!state.submit_allowed) { intro.appendChild(el('div', 'notice', tr('Wysyłanie Mini Apps jest wyłączone dla Twojego konta.', 'Submitting Mini Apps is switched off for your account.'))); return; }
       if (!state.submissions_open) intro.appendChild(el('div', 'notice', tr('Przyjmowanie nowych zgłoszeń jest chwilowo wstrzymane. Opublikowane aplikacje działają normalnie.', 'New submissions are paused for a while. Published applications work as usual.')));
@@ -58,6 +63,16 @@
       if (!state.profile) return;
       renderApps();
       renderSubs();
+      // ZIP handed over by the test page: open the submission form with it (new application or new version of my own)
+      if (o.file && !fileUsed && state.submissions_open && !subs.some(function (x) { return x.status === 'pending'; })) {
+        fileUsed = true;
+        (async function () {
+          var id = null;
+          try { var z = await JSZip.loadAsync(o.file), names = Object.keys(z.files), mf = z.file('manifest.json') || (names.filter(function (n) { return /^[^/]+\/manifest\.json$/.test(n); }).length === 1 ? z.file(names.filter(function (n) { return /^[^/]+\/manifest\.json$/.test(n); })[0]) : null);
+                id = mf ? JSON.parse(await mf.async('string')).id : null; } catch (e) { }
+          submitForm('release', state.apps.find(function (a) { return a.app === id; }) || null, o.file);
+        })();
+      }
     }
 
     // ---- publisher profile (mandatory before the first submission)
@@ -146,7 +161,7 @@
     }
 
     // ---- form: new application / new version (ZIP) or tile change
-    function submitForm(kind, app) {
+    function submitForm(kind, app, preset) {
       root.innerHTML = '';
       var c = el('div', 'card'); root.appendChild(c);
       c.appendChild(el('h2', '', kind === 'tile' ? tr('Zmiana kafelka: ', 'Tile change: ') + app.app : app ? tr('Nowa wersja: ', 'New version: ') + app.app : tr('Nowa aplikacja', 'New application')));
@@ -158,9 +173,11 @@
           (app ? tr('Podnieś "version" w manifest.json (teraz: ', 'Raise "version" in manifest.json (now: ') + (app.version || '–') + ').' : '')));
         var zf = el('input'); zf.type = 'file'; zf.accept = '.zip,application/zip';
         field(c, tr('Paczka ZIP *', 'ZIP package *'), zf); c.appendChild(zipInfo);
-        zf.onchange = async function () {
+        zf.onchange = function () { handleZip(zf.files[0]); };
+        if (preset) setTimeout(function () { handleZip(preset); }, 0);
+        var handleZip = async function (f) {
           data.zip = null; data.manifest = null; zipInfo.className = 'small'; zipInfo.textContent = '';
-          var f = zf.files[0]; if (!f) return upd();
+          if (!f) return upd();
           if (f.size > MAX_ZIP) { zipInfo.className = 'msg err'; zipInfo.textContent = tr('Paczka ma ', 'The package has ') + (f.size / 1048576).toFixed(1) + ' MB, limit 5 MB.'; return upd(); }
           try {
             if (!window.JSZip) throw new Error(tr('brak biblioteki ZIP – odśwież stronę', 'ZIP library missing – reload the page'));
@@ -170,7 +187,7 @@
             var m = JSON.parse(await mf.async('string'));
             if (app && m.id !== app.app) throw new Error(tr('id w manifest.json to "', 'id in manifest.json is "') + m.id + tr('", a ta aplikacja to "', '", this application is "') + app.app + '"');
             data.zip = f; data.manifest = m;
-            zipInfo.textContent = 'id: ' + m.id + ' · version: ' + m.version + ' · ' + tr('uprawnienia: ', 'permissions: ') + ((m.permissions || []).join(', ') || tr('brak', 'none')) +
+            zipInfo.textContent = (f === preset ? tr('Plik: ', 'File: ') + f.name + ' · ' : '') + 'id: ' + m.id + ' · version: ' + m.version + ' · ' + tr('uprawnienia: ', 'permissions: ') + ((m.permissions || []).join(', ') || tr('brak', 'none')) +
               (m.vehicle && m.vehicle.fields ? ' · ' + tr('pola pojazdu: ', 'vehicle fields: ') + m.vehicle.fields.join(', ') : '');
           } catch (e) { zipInfo.className = 'msg err'; zipInfo.textContent = tr('Błąd paczki: ', 'Package error: ') + (e.message || e); }
           upd();
