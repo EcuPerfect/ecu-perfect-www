@@ -55,7 +55,7 @@
         'A Mini App is a simple application (HTML + JavaScript, e.g. made with AI help) that runs in the portal in a secure frame. Send a ZIP package – the administrator checks and approves it. After approval it appears in Panel → Community applications, in a folder with your publisher name.')));
       if (!o.file) {   // in the panel: short how-to, instruction link, test page and help (on the test page the ZIP is already chosen)
         var ol = el('ol', 'small'); ol.style.cssText = 'margin:10px 0 0 18px;padding:0';
-        [tr('Najprościej: „Zrób aplikację z AI” – opisz ją na naszej stronie (limit wywołań na dobę). Albo opisz ją swojemu AI (ChatGPT, Claude, Gemini…) z instrukcją z linku niżej – gotowy prompt jest w „Pomoc”.', 'Easiest: "Make an app with AI" – describe it on our page (a daily limit of runs). Or describe it to your own AI (ChatGPT, Claude, Gemini…) with the instruction from the link below – a ready prompt is in "Help".'),
+        [tr('Najprościej: „Zrób własną aplikację/grę” – opisz ją na naszej stronie (limit wywołań na dobę). Albo opisz ją swojemu AI (ChatGPT, Claude, Gemini…) z instrukcją z linku niżej – gotowy prompt jest w „Pomoc”.', 'Easiest: "Make your own app/game" – describe it on our page (a daily limit of runs). Or describe it to your own AI (ChatGPT, Claude, Gemini…) with the instruction from the link below – a ready prompt is in "Help".'),
          tr('AI odda plik ZIP (albo dwa pliki – spakuj je do ZIP).', 'The AI gives you a ZIP file (or two files – zip them).'),
          tr('Przetestuj ZIP: „Testuj ZIP przed wysłaniem”.', 'Test the ZIP: "Test a ZIP before sending".'),
          tr('Wyślij do publikacji – administrator sprawdzi i zatwierdzi.', 'Send it for publication – the administrator checks and approves it.')].forEach(function (x) { ol.appendChild(el('li', '', x)); });
@@ -63,7 +63,7 @@
         var il = el('div', 'small'); il.style.marginTop = '8px'; il.appendChild(document.createTextNode(tr('Instrukcja dla AI: ', 'Instruction for the AI: ')));
         var ia = el('a', '', INSTR_URL); ia.href = INSTR_URL; ia.target = '_blank'; ia.rel = 'noopener'; il.appendChild(ia); intro.appendChild(il);
         var brow = el('div', 'row'); brow.style.marginTop = '10px';
-        brow.appendChild(btn(tr('Zrób aplikację z AI', 'Make an app with AI'), 'sm', function () { location.href = 'miniapp-test.html#ai'; }));
+        brow.appendChild(btn(tr('Zrób własną aplikację/grę', 'Make your own app/game'), 'sm', function () { location.href = 'miniapp-test.html#ai'; }));
         brow.appendChild(btn(tr('Testuj ZIP przed wysłaniem', 'Test a ZIP before sending'), 'ghost sm', function () { location.href = 'miniapp-test.html'; }));
         brow.appendChild(btn(tr('Pomoc', 'Help'), 'ghost sm', function () { showHelp({ lang: o.lang }); }));
         intro.appendChild(brow);
@@ -375,8 +375,8 @@
     function p(t) { var x = el('p', '', t); x.style.margin = '6px 0'; box.appendChild(x); return x; }
     function shot(name, alt) { var im = el('img'); im.src = img + name + '-' + lg + '.png'; im.alt = alt; im.loading = 'lazy'; im.style.cssText = 'display:block;width:100%;border:1px solid #262633;border-radius:8px;margin:8px 0'; im.onerror = function () { im.remove(); }; box.appendChild(im); }
     var msg = el('div', 'small'); msg.style.cssText = 'min-height:1.2em;color:#5fd48a';
-    var easy = p(tr('Najprościej: przycisk „Zrób aplikację z AI” (Panel → Moje Mini Apps albo strona testu) – opisujesz aplikację na naszej stronie, AI ją pisze, a strona od razu ją testuje. Liczba wywołań na dobę jest ograniczona. Poniżej droga z własnym AI (ChatGPT, Claude, Gemini…).',
-      'Easiest: the "Make an app with AI" button (Panel → My Mini Apps or the test page) – you describe the app on our page, the AI writes it and the page tests it right away. The number of runs per day is limited. Below: the way with your own AI (ChatGPT, Claude, Gemini…).'));
+    var easy = p(tr('Najprościej: przycisk „Zrób własną aplikację/grę” (Panel → Moje Mini Apps albo strona testu) – opisujesz aplikację na naszej stronie, AI ją pisze, a strona od razu ją testuje. Liczba wywołań na dobę jest ograniczona. Poniżej droga z własnym AI (ChatGPT, Claude, Gemini…).',
+      'Easiest: the "Make your own app/game" button (Panel → My Mini Apps or the test page) – you describe the app on our page, the AI writes it and the page tests it right away. The number of runs per day is limited. Below: the way with your own AI (ChatGPT, Claude, Gemini…).'));
     easy.style.cssText = 'margin:14px 0 0;padding:10px 12px;border-left:3px solid #ff4b57;background:#0f0f16;border-radius:8px';
     h3(tr('1. Skopiuj prompt i wklej go do czatu z AI', '1. Copy the prompt and paste it into an AI chat'));
     p(tr('Przykład: gra w kółko i krzyżyk. Zmień tylko część „MOJA APLIKACJA” na opis swojej aplikacji. Instrukcja dla AI: ', 'Example: a tic-tac-toe game. Only change the "MY APPLICATION" part to describe your application. Instruction for the AI: ')).appendChild((function () { var a = el('a', '', INSTR_URL); a.href = INSTR_URL; a.target = '_blank'; a.rel = 'noopener'; a.style.color = '#ff4b57'; return a; })());

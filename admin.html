@@ -374,7 +374,7 @@
       <div id="maList"></div>
       <div id="maDetail" style="margin-top:12px"></div>
       <h4 style="margin:18px 0 4px">AI – tworzenie aplikacji na portalu</h4>
-      <p class="small">Tylko zalogowani; limity na konto: atrybuty <b>miniapp.ai_day</b> (domyślnie 6) i <b>miniapp.ai_week</b> (15) – zmienisz je w Parametry. Każdy opis najpierw ocenia tani model (odrzucony też się liczy). Treść opisów jest tu widoczna 30 dni.</p>
+      <p class="small">Tylko zalogowani; limity na konto: atrybuty <b>miniapp.ai_day</b> (domyślnie 6) i <b>miniapp.ai_week</b> (15) – zmienisz je w Parametry. Stała część promptu jest w usłudze pobierania (miniapps_ai.py, TEMPLATE); użytkownik wpisuje tylko nazwę i opis. Każdy opis najpierw ocenia tani model (odrzucony też się liczy). Treść opisów jest tu widoczna 30 dni.</p>
       <div class="filters"><button type="button" class="sm ghost" id="aiOpen"></button><label class="small">Limit dzienny portalu (USD) <input id="aiCap" type="number" min="0" max="100" step="0.5" style="width:80px"></label>
         <button type="button" class="sm ghost" id="aiCapSave">Zapisz limit</button><button type="button" class="sm ghost" id="aiReload">Odśwież</button><span id="aiAdmMsg" class="small"></span></div>
       <div id="aiStats" class="small"></div>
@@ -1874,7 +1874,7 @@
       var row = t.insertRow();
       [new Date(x.created_at).toLocaleString('pl-PL'), x.email, x.kind === 'fix' ? 'poprawka' : 'nowa', STAT[x.status] || x.status, x.app || '—', x.prompt_len, x.tokens_in + ' / ' + x.tokens_out, Number(x.usd).toFixed(3)]
         .forEach(function (v) { row.insertCell().textContent = v; });
-      var c = row.insertCell(), txt = (x.prompt || '(opis usunięty po 30 dniach)') + (x.reason ? ' → ' + x.reason : '');
+      var c = row.insertCell(), txt = (x.name ? '[' + x.name + '] ' : '') + (x.prompt || '(opis usunięty po 30 dniach)') + (x.reason ? ' → ' + x.reason : '');
       c.textContent = txt.length > 140 ? txt.slice(0, 140) + '…' : txt; c.title = txt; if (x.status === 'rejected' || x.status === 'error') c.style.color = '#ff4b57';
     });
     el.appendChild(t);
