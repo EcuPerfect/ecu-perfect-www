@@ -368,13 +368,19 @@
       <p class="small">Publikacja = aplikacja w portalu. Zawieszenie publikacji blokuje uruchomienie i API aplikacji w tym portalu (aplikacja jest aktywna, gdy aktywne są: aplikacja, jej organizacja i co najmniej jedna publikacja w aktywnym portalu). Możliwości (manifest) zastępują przywileje z nazwy organizacji: <b>session.handoff</b> – panel przekazuje sesję logowania (kafelek z logowaniem), <b>doc.links</b> – powiązania dokumentów, <b>miniapp.documents</b> / <b>miniapp.vehicle</b> – Mini App zapisuje dokumenty / prosi o pojazd.</p>
       <div id="pubList"></div><span id="pubMsg" class="small"></span>
     </details>
+    <details class="addbox" id="maBox" style="margin-top:14px" open><summary id="maSum">Mini Apps</summary>
+      <p class="small">Wszystkie Mini Apps pogrupowane według wydawcy. Kliknij aplikację, żeby zobaczyć szczegóły, wydania i akcje (Otwórz, Usuń).</p>
+      <div class="filters"><button type="button" class="sm ghost" id="maReload">Odśwież</button><span id="maPending" class="small"></span><span id="maMsg" class="small"></span></div>
+      <div id="maList"></div>
+      <div id="maDetail" style="margin-top:12px"></div>
+    </details>
     <details class="addbox" id="subBox" style="margin-top:14px" open><summary id="subSum">Mini Apps – zgłoszenia twórców</summary>
       <p class="small">Twórcy wysyłają paczki z Panelu → Moje Mini Apps (kwarantanna na serwerze pobierania, nic nie jest publiczne przed zatwierdzeniem). Sprawdź: <b>Pliki i różnice</b> (co doszło/zmieniło się względem aktywnej wersji, uwagi automatycznej kontroli), <b>Podgląd</b> (aplikacja na danych testowych) i <span style="color:#ff4b57">nowe uprawnienia / pola pojazdu</span>. <b>Zatwierdź</b> robi wszystko naraz: pliki na apps.ecu-perfect.pl (z kontrolą sumy paczki), organizacja wydawcy, aplikacja, możliwości z manifestu (nigdy session.handoff), folder Aplikacje społeczności → wydawca, kafelek, aktywne wydanie, zamknięte zgłoszenie. Poprzednia wersja działa do chwili udanej publikacji.</p>
       <div class="filters"><select id="subStatus"><option value="pending">czekające</option><option value="all">wszystkie</option></select>
         <button type="button" class="sm ghost" id="subReload">Odśwież</button><button type="button" class="sm ghost" id="subOpen"></button><span id="subMsg" class="small"></span></div>
       <div id="subList"></div>
     </details>
-    <details class="addbox" id="miniBox" style="margin-top:14px"><summary>Mini Apps – wydania</summary>
+    <details class="addbox" id="miniBox" style="margin-top:14px"><summary>Mini Apps – ręczna publikacja (zaawansowane)</summary>
       <p class="small">Pliki wydania publikuje <code>deploy.bat miniapp &lt;folder&gt;</code> (sprawdzenie paczki, nigdy nie nadpisuje wersji). Tu rejestrujesz wydanie (manifest pobierany z apps.ecu-perfect.pl), aktywujesz je albo cofasz do poprzedniego. Aplikacja musi być w rejestrze (zwykle pod inną organizacją niż pl.ecuperfect), mieć kafelek i możliwości <b>miniapp.documents</b> / <b>miniapp.vehicle</b>, jeśli manifest o nie prosi.</p>
       <h4 style="margin:10px 0 4px">Nowa Mini App</h4>
       <p class="small">Jeden zapis: wpis w rejestrze (rodzaj Mini App, adres <code>run.html#app=&lt;id&gt;</code>), organizacja wydawcy, możliwości i kafelek w Pulpicie (= publikacja w portalu). Na czas sprawdzania zostaw widoczność „tylko admin”, potem zmień ją w tabeli aplikacji.</p>
@@ -1576,7 +1582,7 @@
   }
   async function loadAppsReg() {
     var r = await loadRegApps(), el = $('apList'); el.innerHTML = '';
-    loadOrgs(); loadPubs(); loadRoles(); loadSubs();
+    loadOrgs(); loadPubs(); loadRoles(); loadSubs(); loadMiniList();
     if (r.error) { el.textContent = 'Błąd: ' + r.error.message + ' (czy migracja 20261226000200 jest wgrana?)'; return; }
     var t = document.createElement('table'); t.style.width = '100%';
     var h = t.insertRow(); ['Kolejność', 'Id', 'Nazwa kwalifikowana', 'Tytuł', 'Status', 'Widoczność', ''].forEach(function (x) { var c = document.createElement('th'); c.textContent = x; h.appendChild(c); });
@@ -1760,7 +1766,7 @@
       row.appendChild(btn('Zatwierdź', '', async function () {
         if (!confirm('Zatwierdzić ' + s.app + ' ' + (s.version || '(kafelek)') + ' wydawcy ' + (pub.name || '') + '?' + (cb.checked ? ' Kafelek będzie PUBLICZNY (bez logowania).' : ''))) return;
         m.textContent = 'Publikowanie…';
-        try { var d = await dlCall('POST', '/api/v1/miniapp/approve', { id: s.id, public: cb.checked }); m.textContent = 'Zatwierdzono: ' + d.app + (d.version ? ' ' + d.version : ''); loadSubs(); loadRegApps(); }
+        try { var d = await dlCall('POST', '/api/v1/miniapp/approve', { id: s.id, public: cb.checked }); m.textContent = 'Zatwierdzono: ' + d.app + (d.version ? ' ' + d.version : ''); loadSubs(); loadRegApps(); loadMiniList(); }
         catch (e) { m.textContent = 'Nie zatwierdzono: ' + e.message; m.style.color = '#ff4b57'; }
       }));
       row.appendChild(btn('Odrzuć', 'ghost', async function () {
@@ -1773,6 +1779,76 @@
     return c;
   }
   $('subReload').onclick = loadSubs; $('subStatus').onchange = loadSubs;
+  // ---- Mini Apps: list grouped by publisher (master) → details, releases, open, delete (detail)
+  var maSel = null;
+  async function loadMiniList() {
+    var r = await sb.rpc('admin_miniapp_list'), el = $('maList'); el.innerHTML = '';
+    if (r.error) { el.textContent = 'Błąd: ' + r.error.message + ' (czy migracja 20261228000300 jest wgrana?)'; return; }
+    var apps = r.data.apps || [];
+    $('maSum').textContent = 'Mini Apps (' + apps.length + ')';
+    $('maPending').textContent = r.data.pending ? 'Czeka zgłoszeń: ' + r.data.pending + ' – sekcja niżej.' : '';
+    if (!apps.length) { el.textContent = 'Brak Mini Apps.'; $('maDetail').innerHTML = ''; return; }
+    var groups = {};
+    apps.forEach(function (a) { var k = (a.publisher && a.publisher.name) || a.org_name; (groups[k] = groups[k] || []).push(a); });
+    var TILE = { public: 'publiczny 🌐', login: 'z logowaniem', none: 'brak kafelka' };
+    var t = document.createElement('table'); t.style.width = '100%';
+    var h = t.insertRow(); ['', 'Aplikacja', 'Wersja', 'Kafelek', 'Status', 'Użytkownicy z danymi'].forEach(function (x) { var c = document.createElement('th'); c.textContent = x; h.appendChild(c); });
+    Object.keys(groups).sort(function (a, b) { return a.localeCompare(b); }).forEach(function (k) {
+      var g = groups[k], p = g[0].publisher, gr = t.insertRow(), gc = gr.insertCell(); gc.colSpan = 6;
+      gc.style.cssText = 'font-weight:700;padding-top:12px;border-bottom:1px solid var(--line)';
+      gc.textContent = k + (p ? ' · ' + p.contact + ' · konto ' + p.email : ' · organizacja ' + g[0].org_id) + ' (' + g.length + ')';
+      g.forEach(function (a) {
+        var row = t.insertRow(); row.style.cursor = 'pointer'; if (maSel === a.app) row.style.background = '#1d1d28';
+        var ic = row.insertCell(); if (a.icon_url) { var im = document.createElement('img'); im.src = a.icon_url; im.alt = ''; im.style.cssText = 'width:28px;height:28px;border-radius:6px;object-fit:cover'; ic.appendChild(im); }
+        [(a.title_pl || a.app) + ' (' + a.app + ')' + (a.pending ? ' · czeka zgłoszenie' : ''), a.version || '—', TILE[a.tile], a.active ? 'aktywna' : 'wyłączona (' + a.status + ')', a.users + ' (' + a.documents + ' dok.)']
+          .forEach(function (v) { row.insertCell().textContent = v; });
+        row.onclick = function () { maSel = a.app; loadMiniList(); };
+      });
+    });
+    el.appendChild(t);
+    var sel = apps.filter(function (a) { return a.app === maSel; })[0];
+    if (sel) maDetail(sel); else $('maDetail').innerHTML = '';
+  }
+  async function maDetail(a) {
+    var d = $('maDetail'); d.innerHTML = '';
+    var c = div(null, 'border:1px solid var(--line);border-radius:8px;padding:12px');
+    var head = div(null, 'display:flex;gap:10px;align-items:center');
+    if (a.icon_url) { var im = document.createElement('img'); im.src = a.icon_url; im.alt = ''; im.style.cssText = 'width:48px;height:48px;border-radius:8px;object-fit:cover'; head.appendChild(im); }
+    head.appendChild(div((a.title_pl || a.app) + ' / ' + (a.title_en || '') + ' – ' + a.app, 'font-weight:700;font-size:1.05rem')); c.appendChild(head);
+    var p = a.publisher;
+    [['Wydawca', p ? p.name + ' · kontakt: ' + p.contact + ' · konto: ' + p.email : '(bez profilu wydawcy – założona ręcznie)'],
+     ['Organizacja', a.org_name + ' (' + a.org_id + ')'],
+     ['Status', (a.active ? 'aktywna' : 'wyłączona') + ' · status ' + a.status + ' · widoczność ' + a.visibility],
+     ['Kafelek', { public: 'publiczny 🌐 (także bez logowania, strona główna)', login: 'z logowaniem', none: 'brak kafelka w Pulpicie' }[a.tile]],
+     ['Dane użytkowników', a.users + ' użytkowników, ' + a.documents + ' dokumentów'],
+     ['Adres', 'https://ecu-perfect.pl/run.html#app=' + a.app]].forEach(function (x) { c.appendChild(div(x[0] + ': ' + x[1], 'font-size:.88rem;margin-top:4px')); });
+    var row = div(null, 'display:flex;gap:8px;flex-wrap:wrap;margin-top:10px');
+    var op = btn('Otwórz', '', function () { window.open('run.html#app=' + a.app, '_blank', 'noopener'); }); op.disabled = !a.active || !a.version; row.appendChild(op);
+    row.appendChild(btn('Usuń', 'ghost', function () {
+      if (!window.ECUP_MINI) { say('maMsg', 'Brak modułu miniapps-widget.js – odśwież stronę.', true); return; }
+      ECUP_MINI.deleteApp(sb, DLAPI, a.app, function (pl) { return pl; }, function () { maSel = null; loadMiniList(); loadAppsReg(); });
+    }));
+    row.appendChild(btn('Zamknij', 'ghost', function () { maSel = null; loadMiniList(); }));
+    c.appendChild(row);
+    c.appendChild(div('Wydania', 'font-weight:700;margin-top:14px'));
+    var rl = div(null, 'font-size:.88rem'); c.appendChild(rl); d.appendChild(c);
+    var r = await sb.rpc('admin_miniapp_releases', { p_app: a.app });
+    if (r.error) { rl.textContent = 'Błąd: ' + r.error.message; return; }
+    if (!r.data.length) { rl.textContent = 'Brak wydań.'; return; }
+    var t = document.createElement('table'); t.style.width = '100%';
+    var h = t.insertRow(); ['Wersja', 'Status', 'Uprawnienia', 'Pola pojazdu', 'Zarejestrowano', ''].forEach(function (x) { var th = document.createElement('th'); th.textContent = x; h.appendChild(th); });
+    r.data.forEach(function (v) {
+      var tr2 = t.insertRow(), m = v.manifest || {};
+      [v.version, v.status === 'active' ? 'AKTYWNE' : 'nieaktywne', (m.permissions || []).join(', ') || '—', ((m.vehicle && m.vehicle.fields) || []).join(', ') || '—', new Date(v.created_at).toLocaleString('pl-PL')].forEach(function (x) { tr2.insertCell().textContent = x; });
+      var cc = tr2.insertCell();
+      if (v.status !== 'active') cc.appendChild(btn('Aktywuj', 'ghost', async function () {
+        if (!confirm('Aktywować wersję ' + v.version + ' aplikacji ' + a.app + '? Użytkownicy dostaną ją przy następnym uruchomieniu.')) return;
+        var x = await sb.rpc('admin_miniapp_release_activate', { p_app: a.app, p_version: v.version }); say('maMsg', x.error ? x.error.message : 'Aktywna: ' + v.version, !!x.error); loadMiniList(); }));
+      var ln = document.createElement('a'); ln.href = 'https://apps.ecu-perfect.pl/' + a.app + '/' + v.version + '/manifest.json'; ln.target = '_blank'; ln.rel = 'noopener'; ln.textContent = ' manifest'; cc.appendChild(ln);
+    });
+    rl.appendChild(t);
+  }
+  $('maReload').onclick = loadMiniList;
   // readable texts for database errors shown in the admin (constraint names, VALIDATION prefix)
   function admErr(m) {
     m = String(m || '');
