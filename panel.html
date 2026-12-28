@@ -105,6 +105,7 @@
     <button type="button" class="tabBtn ghost" data-tab="tickets"></button>
     <button type="button" class="tabBtn ghost" data-tab="settings"></button>
     <button type="button" class="tabBtn ghost" data-tab="vehicles"></button>
+    <button type="button" class="tabBtn ghost" data-tab="miniapps"></button>
     <button type="button" class="tabBtn ghost" data-tab="activity"></button>
     <button type="button" class="tabBtn ghost" data-tab="account"></button>
   </div>
@@ -147,6 +148,10 @@
     <div id="vehList"></div>
     <div id="vehWidget" style="display:none"></div>
   </div>
+  </div>
+  <div class="pane hidden" data-pane="miniapps">
+  <div id="miniCreator"></div>
+  <div id="miniData"></div>
   </div>
   <div class="pane hidden" data-pane="activity">
   <div class="card hidden" id="actCard">
@@ -199,6 +204,9 @@
 <script src="ticket-widget.js"></script>
 <script src="messages-widget.js"></script>
 <script src="dict-widget.js"></script>
+<script src="vendor/jszip.min.js"></script>
+<script>window.JSZip || document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"><\/script>');</script>
+<script src="miniapps-widget.js"></script>
 <script>
 (function () {
   var cfg = window.ECUP_SUPABASE;
@@ -307,6 +315,9 @@
     c.innerHTML = '';
     if (!LP || folder === LP.root) { c.style.display = 'none'; return; }
     c.style.display = '';
+    // notice inside a folder: its description; anywhere under "Community applications" that folder's disclaimer
+    var COMM = 'pl.ecuperfect.community', fn = LP.nodes.find(function (x) { return x.id === (folder === COMM || folder.indexOf(COMM + '.') === 0 ? COMM : folder); });
+    var fd = fn ? tr(fn.desc_pl, fn.desc_en || fn.desc_pl) : '';
     var path = [], id = folder;
     while (id) { var n = LP.nodes.find(function (x) { return x.id === id; }); if (!n) break; path.unshift(n); id = n.parent; }
     path.forEach(function (n, i) {
@@ -315,6 +326,7 @@
       if (i === path.length - 1) { var b = document.createElement('b'); b.textContent = label; c.appendChild(b); }
       else { var a = document.createElement('a'); a.href = '#'; a.textContent = label; a.onclick = function (ev) { ev.preventDefault(); goFolder(n.id); }; c.appendChild(a); }
     });
+    if (fd) { var note = document.createElement('div'); note.className = 'notice'; note.style.margin = '8px 0 0'; note.textContent = fd; c.appendChild(note); }
   }
   function buildTiles() {
     var box = $('tiles'); box.innerHTML = '';
@@ -345,12 +357,18 @@
     list.forEach(function (a) {
       var t = document.createElement('div'); t.className = 'tile';
       var h = document.createElement('h3'); h.textContent = L(a.name);
+      if (a.icon) {   // tile image (e.g. of a Mini App) next to the title
+        var hd = document.createElement('div'); hd.style.cssText = 'display:flex;gap:10px;align-items:center';
+        var im = document.createElement('img'); im.src = a.icon; im.alt = ''; im.style.cssText = 'width:40px;height:40px;border-radius:8px;object-fit:cover';
+        hd.appendChild(im); hd.appendChild(h); h = hd;
+      }
       var sub = a.sub ? document.createElement('div') : null; if (sub) { sub.className = 'small'; sub.style.margin = '-4px 0 8px'; sub.textContent = L(a.sub); }
       var p = document.createElement('p'); p.textContent = L(a.desc) + (a.adminOnly ? ' ' + tr('(Widoczne tylko dla administratora.)', '(Visible to administrators only.)') : '');
       var b = document.createElement('button'); b.type = 'button'; b.textContent = tr('Otwórz', 'Open'); b.style.marginTop = '4px';
       b.onclick = function () { if (Date.now() - navLock < 600) return; openApp(a); };
       t.appendChild(h); if (sub) t.appendChild(sub); t.appendChild(p);
-      if (a.external) { var ex = document.createElement('div'); ex.className = 'small'; ex.style.margin = '0 0 8px'; ex.textContent = tr('Serwis zewnętrzny – prowadzi: ', 'External service – run by: ') + a.orgName; t.appendChild(ex); }
+      if (a.external) { var ex = document.createElement('div'); ex.className = 'small'; ex.style.margin = '0 0 8px';
+        ex.textContent = a.kindApp === 'miniapp' ? tr('Aplikacja społeczności · wydawca: ', 'Community application · publisher: ') + a.orgName : tr('Serwis zewnętrzny – prowadzi: ', 'External service – run by: ') + a.orgName; t.appendChild(ex); }
       if (isAdmin && a.meta) { var vl = document.createElement('div'); vl.className = 'small'; vl.style.margin = '0 0 8px'; t.appendChild(vl); showVersion(a, vl); }   // administrators only
       t.appendChild(b); box.appendChild(t);
     });
@@ -532,12 +550,17 @@
     var pv = $('portalVer'); pv.textContent = 'ECU-Perfect: ' + (window.ECUP_PORTAL ? ECUP_PORTAL.version : '?'); pv.className = isAdmin ? 'small' : 'small hidden';
     loadLaunchpad();
   }
+  // login started from a Mini App (run.html, guest mode): go back to it once (only a run.html address of this site)
+  function backToMiniApp() {
+    var r = null; try { r = sessionStorage.getItem('ecup_return'); sessionStorage.removeItem('ecup_return'); } catch (e) { }
+    if (r && /^run\.html#app=[a-z][a-z0-9_]{0,29}$/.test(r)) location.href = r;
+  }
   function show(session) {
     loggedIn = !!session;
     $('authBox').className = session ? 'card hidden' : 'card';
     $('appBox').className = session ? '' : 'hidden';
-    if (session) { startMessages(); legalFlow(session.user.id); $('who').textContent = session.user.email; checkAdmin(); startTickets(); loadSettings(); loadDownloads(); if (tabFromHash() === 'activity') loadActivity(); if (tabFromHash() === 'vehicles') loadVehicles(); }
-    else { stopMessages(); if ($('actCard')) $('actCard').className = 'card hidden'; LP = null; APPS = window.ECUP_APPS || []; isAdmin = false; mySet = []; myDl = []; $('adminLink').className = 'hidden'; $('portalVer').className = 'small hidden'; }
+    if (session) { startMessages(); legalFlow(session.user.id); $('who').textContent = session.user.email; checkAdmin(); startTickets(); loadSettings(); loadDownloads(); if (tabFromHash() === 'activity') loadActivity(); if (tabFromHash() === 'vehicles') loadVehicles(); if (tabFromHash() === 'miniapps') loadMini(); backToMiniApp(); }
+    else { stopMessages(); miniW = miniD = null; if ($('miniCreator')) { $('miniCreator').innerHTML = ''; $('miniData').innerHTML = ''; } if ($('actCard')) $('actCard').className = 'card hidden'; LP = null; APPS = window.ECUP_APPS || []; isAdmin = false; mySet = []; myDl = []; $('adminLink').className = 'hidden'; $('portalVer').className = 'small hidden'; }
     buildTexts();
   }
 
@@ -619,7 +642,7 @@
 
   // ---------------- panel tabs (like admin): apps (default) / tickets / settings / activity / account; state in the address: #tab=<name>
   var TABS = { apps: ['Aplikacje', 'Applications'], tickets: ['Zgłoszenia', 'Tickets'], settings: ['Ustawienia', 'Settings'],
-               vehicles: ['Pojazdy', 'Vehicles'], activity: ['Moja aktywność', 'My activity'], account: ['Konto', 'Account'] };
+               vehicles: ['Pojazdy', 'Vehicles'], miniapps: ['Moje Mini Apps', 'My Mini Apps'], activity: ['Moja aktywność', 'My activity'], account: ['Konto', 'Account'] };
   function tabFromHash() {
     var h = location.hash || '', m = /[#&]tab=([a-z]+)/.exec(h);
     if (m && TABS[m[1]]) return m[1];
@@ -639,6 +662,16 @@
     }
     if (name === 'activity' && loggedIn) loadActivity();
     if (name === 'vehicles' && loggedIn) loadVehicles();
+    if (name === 'miniapps' && loggedIn) loadMini();
+  }
+  // ---------------- Mini Apps: creator (profile, submissions) and my data of Mini Apps (miniapps-widget.js)
+  var miniW = null, miniD = null;
+  function loadMini() {
+    if (!window.ECUP_MINI) return;
+    var lg = function () { return window.I18N ? I18N.lang() : 'pl'; };
+    if (miniW) { miniW.refresh(); miniD.refresh(); return; }
+    miniW = ECUP_MINI.mountCreator({ el: $('miniCreator'), sb: sb, lang: lg, dl: window.ECUP_DL && ECUP_DL.api });
+    miniD = ECUP_MINI.mountData({ el: $('miniData'), sb: sb, lang: lg });
   }
   Array.prototype.forEach.call(document.querySelectorAll('#panelTabs .tabBtn'), function (b) { b.onclick = function () { showTab(b.getAttribute('data-tab')); }; });
   window.addEventListener('hashchange', function () { showTab(tabFromHash(), true); });

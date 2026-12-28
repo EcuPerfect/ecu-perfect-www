@@ -368,6 +368,12 @@
       <p class="small">Publikacja = aplikacja w portalu. Zawieszenie publikacji blokuje uruchomienie i API aplikacji w tym portalu (aplikacja jest aktywna, gdy aktywne są: aplikacja, jej organizacja i co najmniej jedna publikacja w aktywnym portalu). Możliwości (manifest) zastępują przywileje z nazwy organizacji: <b>session.handoff</b> – panel przekazuje sesję logowania (kafelek z logowaniem), <b>doc.links</b> – powiązania dokumentów, <b>miniapp.documents</b> / <b>miniapp.vehicle</b> – Mini App zapisuje dokumenty / prosi o pojazd.</p>
       <div id="pubList"></div><span id="pubMsg" class="small"></span>
     </details>
+    <details class="addbox" id="subBox" style="margin-top:14px" open><summary id="subSum">Mini Apps – zgłoszenia twórców</summary>
+      <p class="small">Twórcy wysyłają paczki z Panelu → Moje Mini Apps (kwarantanna na serwerze pobierania, nic nie jest publiczne przed zatwierdzeniem). Sprawdź: <b>Pliki i różnice</b> (co doszło/zmieniło się względem aktywnej wersji, uwagi automatycznej kontroli), <b>Podgląd</b> (aplikacja na danych testowych) i <span style="color:#ff4b57">nowe uprawnienia / pola pojazdu</span>. <b>Zatwierdź</b> robi wszystko naraz: pliki na apps.ecu-perfect.pl (z kontrolą sumy paczki), organizacja wydawcy, aplikacja, możliwości z manifestu (nigdy session.handoff), folder Aplikacje społeczności → wydawca, kafelek, aktywne wydanie, zamknięte zgłoszenie. Poprzednia wersja działa do chwili udanej publikacji.</p>
+      <div class="filters"><select id="subStatus"><option value="pending">czekające</option><option value="all">wszystkie</option></select>
+        <button type="button" class="sm ghost" id="subReload">Odśwież</button><button type="button" class="sm ghost" id="subOpen"></button><span id="subMsg" class="small"></span></div>
+      <div id="subList"></div>
+    </details>
     <details class="addbox" id="miniBox" style="margin-top:14px"><summary>Mini Apps – wydania</summary>
       <p class="small">Pliki wydania publikuje <code>deploy.bat miniapp &lt;folder&gt;</code> (sprawdzenie paczki, nigdy nie nadpisuje wersji). Tu rejestrujesz wydanie (manifest pobierany z apps.ecu-perfect.pl), aktywujesz je albo cofasz do poprzedniego. Aplikacja musi być w rejestrze (zwykle pod inną organizacją niż pl.ecuperfect), mieć kafelek i możliwości <b>miniapp.documents</b> / <b>miniapp.vehicle</b>, jeśli manifest o nie prosi.</p>
       <h4 style="margin:10px 0 4px">Nowa Mini App</h4>
@@ -1569,7 +1575,7 @@
   }
   async function loadAppsReg() {
     var r = await loadRegApps(), el = $('apList'); el.innerHTML = '';
-    loadOrgs(); loadPubs(); loadRoles();
+    loadOrgs(); loadPubs(); loadRoles(); loadSubs();
     if (r.error) { el.textContent = 'Błąd: ' + r.error.message + ' (czy migracja 20261226000200 jest wgrana?)'; return; }
     var t = document.createElement('table'); t.style.width = '100%';
     var h = t.insertRow(); ['Kolejność', 'Id', 'Nazwa kwalifikowana', 'Tytuł', 'Status', 'Widoczność', ''].forEach(function (x) { var c = document.createElement('th'); c.textContent = x; h.appendChild(c); });
@@ -1680,6 +1686,89 @@
     el.appendChild(t);
   }
   $('miniShow').onclick = miniList;
+  // ---- Mini App submissions of creators (review, preview, approve / reject); files go through the downloads service
+  var DLAPI = (window.ECUP_DL && ECUP_DL.api) || 'https://downloads.ecu-perfect.pl';
+  async function dlCall(method, path, body) {
+    var s = (await sb.auth.getSession()).data.session;
+    var res = await fetch(DLAPI + path, { method: method, headers: { 'Authorization': 'Bearer ' + s.access_token, 'Content-Type': 'application/json', 'X-Client': 'admin' }, body: body ? JSON.stringify(body) : undefined });
+    var j = await res.json().catch(function () { return {}; });
+    if (!res.ok || !j.ok) throw new Error((j.messages && j.messages[0] && j.messages[0].pl) || ('HTTP ' + res.status));
+    return j.data;
+  }
+  function div(text, css) { var d = document.createElement('div'); if (text != null) d.textContent = text; if (css) d.style.cssText = css; return d; }
+  async function loadSubOpen() {
+    var r = await sb.rpc('admin_platform_settings'), open = !r.error && (r.data || {}).miniapp_submissions_open !== false;
+    $('subOpen').textContent = open ? 'Wstrzymaj przyjmowanie zgłoszeń' : 'Wznów przyjmowanie zgłoszeń';
+    $('subOpen').onclick = async function () {
+      if (!confirm(open ? 'Wstrzymać przyjmowanie nowych zgłoszeń Mini Apps? Działające aplikacje i czekające zgłoszenia zostają.' : 'Wznowić przyjmowanie zgłoszeń Mini Apps?')) return;
+      var x = await sb.rpc('admin_platform_setting_set', { p_key: 'miniapp_submissions_open', p_value: !open }); say('subMsg', x.error ? admErr(x.error.message) : (open ? 'Wstrzymano.' : 'Wznowiono.'), !!x.error); loadSubOpen(); };
+  }
+  async function loadSubs() {
+    loadSubOpen();
+    var r = await sb.rpc('admin_miniapp_submissions', { p_status: $('subStatus').value }), el = $('subList'); el.innerHTML = '';
+    if (r.error) { el.textContent = 'Błąd: ' + r.error.message + ' (czy migracja 20261228000100 jest wgrana?)'; return; }
+    var pend = r.data.filter(function (x) { return x.status === 'pending'; }).length;
+    $('subSum').textContent = 'Mini Apps – zgłoszenia twórców' + (pend ? ' (' + pend + ' czeka)' : '');
+    if (!r.data.length) { el.textContent = 'Brak zgłoszeń.'; return; }
+    r.data.forEach(function (s) { el.appendChild(subCard(s)); });
+  }
+  function subCard(s) {
+    var c = div(null, 'border:1px solid var(--line);border-radius:8px;padding:10px;margin:8px 0');
+    var pub = s.publisher || {}, cur = s.current || {}, man = s.manifest || {}, oldMan = cur.manifest || {};
+    c.appendChild(div(s.app + ' ' + (s.kind === 'tile' ? '(zmiana kafelka)' : s.version) + (s.app_exists ? '' : ' – NOWA aplikacja') + ' · ' + s.status + ' · ' + new Date(s.created_at).toLocaleString('pl-PL'), 'font-weight:700'));
+    c.appendChild(div('Wydawca: ' + (pub.name || '?') + (pub.approved_name !== pub.name ? ' (nazwa do zatwierdzenia' + (pub.approved_name ? ', było: ' + pub.approved_name : '') + ')' : '') + ' · kontakt: ' + (pub.contact || '') + (pub.website ? ' · ' + pub.website : '') + ' · konto: ' + s.email, 'font-size:.85rem'));
+    if (s.kind === 'release') {
+      var oldP = oldMan.permissions || [], oldF = (oldMan.vehicle && oldMan.vehicle.fields) || [], p = div(null, 'font-size:.85rem');
+      p.appendChild(document.createTextNode('Uprawnienia: '));
+      (man.permissions || []).forEach(function (x) { var sp = document.createElement('span'); sp.textContent = x + ' '; if (oldP.indexOf(x) < 0) sp.style.color = '#ff4b57'; p.appendChild(sp); });
+      if (man.vehicle && man.vehicle.fields) { p.appendChild(document.createTextNode(' · pola pojazdu: ')); man.vehicle.fields.forEach(function (x) { var sp = document.createElement('span'); sp.textContent = x + ' '; if (oldF.indexOf(x) < 0) sp.style.color = '#ff4b57'; p.appendChild(sp); }); }
+      p.appendChild(document.createTextNode(' · paczka ' + Math.round((s.size || 0) / 1024) + ' KB' + (cur.version ? ' · aktywna wersja: ' + cur.version : '')));
+      c.appendChild(p);
+    }
+    var t = s.tile || {}, keys = Object.keys(t);
+    if (keys.length || s.has_icon) {
+      var tb = div(null, 'font-size:.85rem;margin-top:4px');
+      if (s.has_icon) { var im = document.createElement('img'); im.src = DLAPI + '/p/' + s.id + '/' + s.preview_token + '/__tile-icon.png'; im.alt = ''; im.style.cssText = 'width:40px;height:40px;border-radius:8px;vertical-align:middle;margin-right:8px'; tb.appendChild(im); }
+      keys.forEach(function (k) { tb.appendChild(div(k + ': ' + t[k] + (cur[k] && cur[k] !== t[k] ? '   (było: ' + cur[k] + ')' : ''))); });
+      c.appendChild(tb);
+    }
+    if (s.notes) c.appendChild(div('Opis zmian: ' + s.notes, 'font-size:.85rem;margin-top:4px'));
+    if (s.review_comment) c.appendChild(div('Uwagi: ' + s.review_comment, 'font-size:.85rem;color:#ff4b57'));
+    var files = div(null, 'font-size:.82rem;margin-top:6px'), m = div(null, 'font-size:.85rem;margin-top:4px');
+    var row = div(null, 'display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px');
+    if (s.kind === 'release') {
+      row.appendChild(btn('Pliki i różnice', 'ghost', async function () {
+        files.textContent = 'Wczytywanie…';
+        try {
+          var d = await dlCall('GET', '/api/v1/miniapp/review/' + s.id); files.innerHTML = '';
+          if (!d.files_present) { files.textContent = 'Plików zgłoszenia nie ma na serwerze (usunięte po 30 dniach?).'; return; }
+          var COL = { added: '#5fd48a', changed: '#f0b429', removed: '#ff4b57', same: '' }, NAME = { added: 'nowy', changed: 'zmieniony', removed: 'usunięty', same: 'bez zmian' };
+          d.files.forEach(function (f) { files.appendChild(div(NAME[f.state] + ' · ' + f.path + ' · ' + f.size + ' B', COL[f.state] ? 'color:' + COL[f.state] : 'color:var(--muted)')); });
+          if (d.warnings.length) files.appendChild(div('Uwagi kontroli: ' + d.warnings.join(' | '), 'color:#f0b429;margin-top:4px'));
+        } catch (e) { files.textContent = 'Błąd: ' + e.message; }
+      }));
+      row.appendChild(btn('Podgląd', 'ghost', function () { window.open('run.html#preview=' + s.id, '_blank', 'noopener'); }));
+    }
+    if (s.status === 'pending') {
+      var lab = document.createElement('label'); lab.className = 'small'; var cb = document.createElement('input'); cb.type = 'checkbox'; lab.appendChild(cb);
+      lab.appendChild(document.createTextNode(' kafelek publiczny 🌐' + (s.request_public ? ' (wydawca prosi)' : '')));
+      if (s.kind === 'release') row.appendChild(lab);
+      row.appendChild(btn('Zatwierdź', '', async function () {
+        if (!confirm('Zatwierdzić ' + s.app + ' ' + (s.version || '(kafelek)') + ' wydawcy ' + (pub.name || '') + '?' + (cb.checked ? ' Kafelek będzie PUBLICZNY (bez logowania).' : ''))) return;
+        m.textContent = 'Publikowanie…';
+        try { var d = await dlCall('POST', '/api/v1/miniapp/approve', { id: s.id, public: cb.checked }); m.textContent = 'Zatwierdzono: ' + d.app + (d.version ? ' ' + d.version : ''); loadSubs(); loadRegApps(); }
+        catch (e) { m.textContent = 'Nie zatwierdzono: ' + e.message; m.style.color = '#ff4b57'; }
+      }));
+      row.appendChild(btn('Odrzuć', 'ghost', async function () {
+        var why = prompt('Powód odrzucenia (zobaczy go wydawca):'); if (!why || !why.trim()) return;
+        var x = await sb.rpc('admin_miniapp_submission_reject', { p_id: s.id, p_comment: why.trim() });
+        if (x.error) { m.textContent = admErr(x.error.message); return; } loadSubs();
+      }));
+    }
+    c.appendChild(row); c.appendChild(m); c.appendChild(files);
+    return c;
+  }
+  $('subReload').onclick = loadSubs; $('subStatus').onchange = loadSubs;
   // readable texts for database errors shown in the admin (constraint names, VALIDATION prefix)
   function admErr(m) {
     m = String(m || '');
