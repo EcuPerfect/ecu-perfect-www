@@ -267,7 +267,11 @@
                 });
                 if (!cars.some(function (x) { return x.ready; })) cl.appendChild(el('div', 'muted', tr('Brak auta z profilem LogPerfect (sterownik + interfejs).', 'No car with a LogPerfect profile (ECU + interface).')));
                 cl.appendChild(btn(tr('Nowe auto w LogPerfect…', 'New car in LogPerfect…'), 'ghost', function () {
-                  o.kit().then(function (K) { return K.carForm({ lang: o.lang() }); }).then(function (r) { if (r) { cl.textContent = '…'; fill(); } })
+                  // with the app's vehicle (connect({vehicle})) the new LogPerfect car is filled from it and linked to it (kit 1.5.1);
+                  // the vehicle data is read by the host page for the platform window only – the Mini App does not get it
+                  Promise.all([o.kit(), c.vehicle && o.vehicleData ? o.vehicleData(c.vehicle).catch(function () { return null; }) : null])
+                    .then(function (x) { var f = { lang: o.lang() }; if (x[1]) f.vehicle = x[1]; return x[0].carForm(f); })
+                    .then(function (r) { if (r) { cl.textContent = '…'; fill(); } })
                     .catch(function (e) { cl.appendChild(el('div', 'muted', String(e.message || e))); });
                 }));
               }).catch(function (e) { cl.textContent = tr('Nie udało się pobrać aut LogPerfect: ', 'Could not load LogPerfect cars: ') + (e.message || e); });
@@ -306,7 +310,8 @@
       'live.connect': async function (a) {
         var c = await guard('vehicle_live'); await simInit();
         var hasLogs = (o.declared.perms || []).indexOf('logs_read') >= 0;
-        var ch = await choose({ logperfect: c.logperfect, logs: hasLogs, vehicle: typeof a.vehicle === 'string' ? a.vehicle : null }); if (!ch) return null;
+        var veh = typeof a.vehicle === 'string' && /^[0-9a-f-]{36}$/i.test(a.vehicle) ? a.vehicle : null;
+        var ch = await choose({ logperfect: c.logperfect, logs: hasLogs, vehicle: veh }); if (!ch) return null;
         stop(true); var my = ++gen;
         conn = { source: ch.source, log: ch.log || null, vehicle: ch.log ? ch.log.vehicle || null : (o.mode === 'sim' ? { id: 'sim-car', name: tr('Auto testowe', 'Test car') } : null),
                  state: 'connecting', allowed: c.signals, maxHz: c.max_hz || 10, logsAllowed: ch.source === 'log' ? (await guard('logs_read')).signals : [] };
