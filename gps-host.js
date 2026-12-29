@@ -350,6 +350,9 @@
       if (v.loss != null) {
         if (!v.loss || !num(v.loss.A) || !num(v.loss.B)) throw E('CALC_INPUT', 'vehicle.loss – { A, B } z calc.losses', 'vehicle.loss – { A, B } from calc.losses');
         out.vehicle.loss = { A: v.loss.A, B: v.loss.B }; out.vehicle.loss_source = v.loss_source === 'measured' ? 'measured' : 'user';
+        // rho and mass_kg of the coast-down (as calc.losses gives them): the service converts the losses to the conditions of the power run
+        if (num(v.loss.rho)) out.vehicle.loss.rho = v.loss.rho;
+        if (num(v.loss.mass_kg)) out.vehicle.loss.mass_kg = v.loss.mass_kg;
       }
       if (a.options && typeof a.options === 'object') out.options = { din: a.options.din !== false };
     }
@@ -365,7 +368,7 @@
     var E = function (code, pl, en) { return calcErr(code, pl, en, lang); };
     var warn = [{ code: 'CALC_SIMULATED', level: 'warn', pl: 'Symulacja strony testu – prawdziwy wynik liczy DynoPerfect po publikacji.', en: 'Test page simulation – DynoPerfect calculates the real result after publication.' }];
     var res = function (data) { data.simulated = true; return { data: data, messages: warn, version: 'simulation', request_id: 'sim-' + Date.now() }; };
-    if (op === 'env_conditions') return res({ temp: 15, pressure: 1013, humidity: 50, rho: 1.225, din_factor: 1, source: 'simulation', at: a.t });
+    if (op === 'env_conditions') return res({ temp: 15, pressure: 1013, humidity: null, rho: 1.225, din_factor: 1, source: 'simulation', at: a.t });
     var n = a.t.length, dur = a.t[n - 1] - a.t[0], hz = (n - 1) / dur, m = a.vehicle.mass_kg + (a.vehicle.load_kg || 0), rho = 1.225;
     if (hz < 5) throw E('CALC_LOW_RATE', Math.round(hz * 10) / 10 + ' Hz, potrzeba min. 5 Hz (Dragy: 10 Hz)', Math.round(hz * 10) / 10 + ' Hz, at least 5 Hz needed (Dragy: 10 Hz)');
     var v = a.speed.map(function (x) { return x / 3.6; }), dv = a.speed[n - 1] - a.speed[0], top = Math.max.apply(null, a.speed) - a.speed[0];
@@ -377,7 +380,7 @@
       var k = X.length, sx = 0, sy = 0, sxx = 0, sxy = 0; for (i = 0; i < k; i++) { sx += X[i]; sy += Y[i]; sxx += X[i] * X[i]; sxy += X[i] * Y[i]; }
       var B = (k * sxy - sx * sy) / (k * sxx - sx * sx || 1), A = (sy - B * sx) / k, my = sy / k, ss = 0, se = 0;
       for (i = 0; i < k; i++) { ss += (Y[i] - my) * (Y[i] - my); se += (Y[i] - A - B * X[i]) * (Y[i] - A - B * X[i]); }
-      return res({ loss: { A: Math.round(A), B: Math.round(B * 1000) / 1000 }, conditions: { temp: 15, pressure: 1013, rho: rho }, slope: 0,
+      return res({ loss: { A: Math.round(A), B: Math.round(B * 1000) / 1000, rho: rho, mass_kg: m }, conditions: { temp: 15, pressure: 1013, rho: rho }, slope: 0,
                    fit: { r2: Math.round((1 - se / (ss || 1)) * 1000) / 1000, points: k }, valid_kmh: [Math.round(Math.min.apply(null, a.speed)), Math.round(Math.max.apply(null, a.speed))] });
     }
     if (dur < 3) throw E('CALC_TOO_SHORT', Math.round(dur * 10) / 10 + ' s, potrzeba min. 3 s przyspieszenia', Math.round(dur * 10) / 10 + ' s, at least 3 s of acceleration needed');
