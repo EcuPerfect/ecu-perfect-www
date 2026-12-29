@@ -3,6 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0b0b10">
+<link rel="icon" type="image/png" sizes="192x192" href="ecup-icon-192.png">
 <title>Panel – ECU-Perfect</title>
 <meta name="robots" content="noindex">
 <script src="i18n.js"></script>
@@ -97,7 +100,7 @@
 <section id="appBox" class="hidden">
   <div class="row" style="justify-content:space-between;margin-bottom:14px">
     <span class="who"><span id="whoLab"></span> <b id="who"></b> <span id="portalVer" class="small hidden" style="margin-left:10px"></span></span>
-    <span><span id="msgSlot"></span><button type="button" id="outBtn" class="ghost sm"></button></span>
+    <span><button type="button" id="instBtn" class="ghost sm hidden" style="margin-right:6px"></button><span id="msgSlot"></span><button type="button" id="outBtn" class="ghost sm"></button></span>
   </div>
   <div id="legalNext" class="small hidden" style="margin:-6px 0 12px"></div>
   <div class="tabs" id="panelTabs">
@@ -915,6 +918,18 @@
   $('tabIn').onclick = function () { setMode('in'); };
   $('tabUp').onclick = function () { setMode('up'); };
   $('outBtn').onclick = async function () { await sb.auth.signOut(); };
+  // "Install on the computer" (PWA, Chrome / Edge): own window, icon in the Start menu; on a phone the ECU-Perfect Launcher APK is used
+  (function () {
+    var b = $('instBtn'), ev = null, mobile = /Android|iPhone|iPad/i.test(navigator.userAgent);
+    var standalone = window.matchMedia && matchMedia('(display-mode: standalone)').matches;
+    if (mobile || standalone) return;
+    b.textContent = tr('Zainstaluj na komputerze', 'Install on the computer');
+    b.disabled = true; b.title = tr('Instalacja działa w Chrome i Edge (w Firefox nie).', 'Installing works in Chrome and Edge (not in Firefox).');
+    b.classList.remove('hidden');
+    window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); ev = e; b.disabled = false; b.title = tr('ECU-Perfect we własnym oknie, z ikoną w menu Start', 'ECU-Perfect in its own window, with an icon in the Start menu'); });
+    window.addEventListener('appinstalled', function () { b.classList.add('hidden'); });
+    b.onclick = async function () { if (!ev) return; ev.prompt(); var r = await ev.userChoice; if (r.outcome === 'accepted') b.classList.add('hidden'); ev = null; b.disabled = true; };
+  })();
   function redirectUrl() { return location.origin + location.pathname; }
 
   fetch(cfg.url + '/auth/v1/settings', { headers: { apikey: cfg.key } })
@@ -1024,5 +1039,6 @@
   showTab(tabFromHash(), true);
 })();
 </script>
+<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () { });   // installable as an app on a computer (PWA)</script>
 </body>
 </html>
