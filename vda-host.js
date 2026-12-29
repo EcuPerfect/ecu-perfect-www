@@ -149,6 +149,21 @@
         if (st === 'lost') lost(true, tr('utrata połączenia (symulacja)', 'connection lost (simulation)'), 'VDA_ECU_NO_ANSWER'); else lost(false);
       });
     }
+    // car / Demo through the LogPerfect kit (decoding on the LogPerfect server; the kit opens the port – called right after the click)
+    async function startKit(ch, names) {
+      var K = await o.kit(), lang = o.lang() === 'en' ? 'en' : 'pl';
+      var res = await K.vda.open({ source: ch.source, car: ch.car ? ch.car.car : null, iface: ch.car ? ch.car.iface : null, fuel: ch.car ? ch.car.fuel : null,
+        signals: names, app: o.app || '',
+        onValues: function (list) { (list || []).forEach(function (x) { feed(x.t, x.values || {}); }); },
+        onState: function (s) {
+          if (!conn || !conn.kit) return;
+          if (s.state === 'lost') lost(true, s[lang] || s.code, s.code);
+          else if (s.state === 'live' || s.state === 'demo') { if (conn.state !== s.state) { if (conn.state === 'lost') lost(false); else state(s.state); } }
+          else if (s.state === 'stopped') { conn.kit = false; stop(); }
+        } });
+      conn.kit = true; conn.available = res.available || []; conn.info = res.info || {};
+      if (conn.state === 'connecting') state('connecting');
+    }
     async function loadReplay(log, names) {
       if (o.mode === 'sim') { await simInit(); var s = sim.series(log.id, names, 0, null, 5000), rows = [];
         s.t.forEach(function (t, i) { var v = {}; names.forEach(function (n) { var k = n.indexOf('.'); v[n] = s[n.slice(0, k)][n.slice(k + 1)][i]; }); rows.push({ t: t, v: v }); });
@@ -212,6 +227,7 @@
     function stop(silent) {
       gen++; Object.keys(timers).forEach(function (k) { clearInterval(timers[k]); }); timers = {}; subs = {}; last = {};
       if (sim) sim.stop(); if (player) { clearInterval(player.tick); player = null; }
+      if (conn && conn.kit && window.LPKIT) { conn.kit = false; try { LPKIT.vda.close(); } catch (e) { } }
       if (conn && conn.session && o.mode === 'server') o.op('vda_close', { session: conn.session }).catch(function () { });
       var had = !!conn; conn = null; wantAwake = false; release();
       if (had && !silent) push({ ecup: 1, ev: 'state', s: { state: 'stopped', reason: null, code: null } });
@@ -232,11 +248,32 @@
         var done = false; function fin(v, close) { if (done) return; done = true; close(); resolve(v); }
         o.dialog(function (b, close) {
           b.appendChild(el('b', '', tr('Skąd aplikacja ma brać dane auta?', 'Where should the app get car data from?')));
-          var noLp = o.mode === 'server' && !c.logperfect;
-          var carBtn = btn(tr('Auto (połączenie z autem)', 'Car (connection to the car)'), '', function () { });
-          carBtn.disabled = true; b.appendChild(el('div', 'vlist')).appendChild(carBtn);
-          b.appendChild(el('div', 'muted', noLp ? tr('Dane na żywo z auta wymagają dostępu do LogPerfect (Panel → LogPerfect).', 'Live data from the car needs access to LogPerfect (Panel → LogPerfect).')
-                                                 : tr('Połączenie z autem będzie dostępne wkrótce – na razie Demo albo odtworzenie logu.', 'Connecting to the car will be available soon – for now Demo or replaying a log.')));
+          var noLp = o.mode === 'server' && !c.logperfect, liveOk = o.mode === 'server' && o.enabled && c.logperfect && o.kit;
+          var carBox = el('div', 'vlist'); b.appendChild(carBox);
+          if (!liveOk) {
+            var carBtn = btn(tr('Auto (połączenie z autem)', 'Car (connection to the car)'), '', function () { }); carBtn.disabled = true; carBox.appendChild(carBtn);
+            carBox.appendChild(el('div', 'muted', noLp ? tr('Dane na żywo z auta wymagają dostępu do LogPerfect (Panel → LogPerfect).', 'Live data from the car needs access to LogPerfect (Panel → LogPerfect).')
+                                                   : o.mode === 'sim' ? tr('Na stronie testu połączenia z autem nie ma – użyj symulatora.', 'The test page has no car connection – use the simulator.')
+                                                   : tr('Połączenie z autem jest chwilowo niedostępne.', 'The car connection is not available at the moment.')));
+          } else {
+            carBox.appendChild(el('div', 'muted', tr('Auto (dane na żywo, komputer z Chrome/Edge):', 'Car (live data, computer with Chrome/Edge):')));
+            var cl = el('div'); carBox.appendChild(cl); cl.textContent = '…';
+            var fill = function () {
+              o.kit().then(function (K) { return K.vda.cars({ vehicle: c.vehicle || null }); }).then(function (cars) {
+                cl.textContent = '';
+                cars.forEach(function (car) {
+                  var bt = btn(car.name + (car.ecu ? ' · ' + car.ecu : '') + (car.ready ? '' : ' – ' + tr('brak sterownika/interfejsu', 'no ECU/interface')), 'ghost', function () { fin({ source: 'car', car: car }, close); });
+                  bt.disabled = !car.ready; cl.appendChild(bt);
+                });
+                if (!cars.some(function (x) { return x.ready; })) cl.appendChild(el('div', 'muted', tr('Brak auta z profilem LogPerfect (sterownik + interfejs).', 'No car with a LogPerfect profile (ECU + interface).')));
+                cl.appendChild(btn(tr('Nowe auto w LogPerfect…', 'New car in LogPerfect…'), 'ghost', function () {
+                  o.kit().then(function (K) { return K.carForm({ lang: o.lang() }); }).then(function (r) { if (r) { cl.textContent = '…'; fill(); } })
+                    .catch(function (e) { cl.appendChild(el('div', 'muted', String(e.message || e))); });
+                }));
+              }).catch(function (e) { cl.textContent = tr('Nie udało się pobrać aut LogPerfect: ', 'Could not load LogPerfect cars: ') + (e.message || e); });
+            };
+            fill();
+          }
           var list = el('div', 'vlist'); b.appendChild(list);
           list.appendChild(btn(o.mode === 'sim' ? tr('Symulator jazdy', 'Driving simulator') : tr('Demo (dane symulowane)', 'Demo (simulated data)'), '', function () { fin({ source: 'demo' }, close); }));
           var logBox = el('div'); b.appendChild(logBox);
@@ -269,13 +306,23 @@
       'live.connect': async function (a) {
         var c = await guard('vehicle_live'); await simInit();
         var hasLogs = (o.declared.perms || []).indexOf('logs_read') >= 0;
-        var ch = await choose({ logperfect: c.logperfect, logs: hasLogs }); if (!ch) return null;
+        var ch = await choose({ logperfect: c.logperfect, logs: hasLogs, vehicle: typeof a.vehicle === 'string' ? a.vehicle : null }); if (!ch) return null;
         stop(true); var my = ++gen;
         conn = { source: ch.source, log: ch.log || null, vehicle: ch.log ? ch.log.vehicle || null : (o.mode === 'sim' ? { id: 'sim-car', name: tr('Auto testowe', 'Test car') } : null),
                  state: 'connecting', allowed: c.signals, maxHz: c.max_hz || 10, logsAllowed: ch.source === 'log' ? (await guard('logs_read')).signals : [] };
         state('connecting');
-        if (ch.source === 'demo') { conn.available = sim.available(c.signals); conn.info = sim.info(conn.available); await startDemo(c.signals); if (my === gen) state('demo'); }
-        else {
+        var useKit = o.mode === 'server' && o.enabled && o.kit && (ch.source === 'car' || ch.source === 'demo');
+        if (ch.source === 'car') conn.vehicle = { id: ch.car.vehicle_id || null, name: ch.car.name };
+        if (useKit) {
+          try { await startKit(ch, c.signals); }
+          catch (e) {
+            if (ch.source === 'car' || e.code === 'VDA_BUSY') { stop(true); throw e; }
+            useKit = false;   // LogPerfect Demo not reachable: the portal simulator instead
+          }
+          if (useKit) { if (my !== gen) return null; }
+        }
+        if (!useKit && ch.source === 'demo') { conn.available = sim.available(c.signals); conn.info = sim.info(conn.available); await startDemo(c.signals); if (my === gen) state('demo'); }
+        else if (ch.source === 'log') {
           var names = c.signals.filter(function (n) { return conn.logsAllowed.indexOf(n) >= 0 || o.mode === 'sim'; });
           var rows = await loadReplay(ch.log, names); if (my !== gen) return null;
           if (o.mode === 'sim') { conn.available = sim.available(names); conn.info = sim.info(conn.available); }
