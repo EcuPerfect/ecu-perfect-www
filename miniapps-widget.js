@@ -180,7 +180,19 @@
       if (!state.apps.length) { c.appendChild(el('div', 'small', tr('Nie masz jeszcze opublikowanych aplikacji.', 'You have no published applications yet.'))); return; }
       state.apps.forEach(function (a) {
         var r = el('div', 'row'); r.style.cssText = 'justify-content:space-between;border-top:1px solid var(--line);padding:8px 0';
-        r.appendChild(el('div', '', tr(a.title_pl, a.title_en || a.title_pl) + ' (' + a.app + ') · v' + (a.version || '–')));
+        var nm = el('div', '', tr(a.title_pl, a.title_en || a.title_pl) + ' (' + a.app + ') · v' + (a.version || '–') + ' · Android ' + (a.launcher === false ? '–' : '✓'));
+        // "Available in the Android Launcher": takes effect at once, no approval (publisher's decision, Przemek 2026-12-29)
+        var lw = el('label', 'small'); lw.style.cssText = 'display:flex;align-items:center;gap:6px;margin-top:4px';
+        var lc = document.createElement('input'); lc.type = 'checkbox'; lc.checked = a.launcher !== false; lw.appendChild(lc);
+        lw.appendChild(document.createTextNode(tr('Dostępna w Android Launcher', 'Available in the Android Launcher')));
+        var lm = el('div', 'small', a.vehicle_live ? tr('Ta aplikacja czyta dane auta na żywo – na telefonie połączy się z autem tylko w Launcherze.', 'This app reads live car data – on a phone it connects to the car only in the Launcher.') : '');
+        lc.onchange = async function () {
+          lc.disabled = true; var on = lc.checked, x = await sb.rpc('miniapp_launcher_set', { p_app: a.app, p_on: on }); lc.disabled = false;
+          if (x.error) { lc.checked = !on; lm.textContent = tr('Nie zapisano: ', 'Not saved: ') + x.error.message; return; }
+          a.launcher = on; nm.textContent = nm.textContent.replace(/Android [✓–]$/, 'Android ' + (on ? '✓' : '–'));
+          lm.textContent = on ? tr('Kafelek będzie widoczny w Launcherze.', 'The tile will be shown in the Launcher.') : tr('Kafelek ukryty w Launcherze (w portalu bez zmian).', 'The tile is hidden in the Launcher (no change in the portal).');
+        };
+        var lb = el('div', ''); lb.appendChild(nm); lb.appendChild(lw); lb.appendChild(lm); r.appendChild(lb);
         var bx = el('div', 'row');
         var o1 = btn(tr('Otwórz', 'Open'), 'ghost sm', function () { location.href = 'run.html#app=' + a.app; });
         var o2 = btn(tr('Nowa wersja', 'New version'), 'sm', function () { submitForm('release', a); }); o2.disabled = blocked;

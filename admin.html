@@ -355,7 +355,7 @@
       <div class="filters"><input id="apSpl" placeholder="podtytuł PL" style="min-width:240px"><input id="apSen" placeholder="podtytuł EN" style="min-width:240px"></div>
       <div class="filters"><input id="apDpl" placeholder="opis PL" style="min-width:360px"><input id="apDen" placeholder="opis EN" style="min-width:360px"></div>
       <div class="filters"><input id="apUrl" placeholder="adres https://…" style="min-width:280px"><input id="apApi" placeholder="API konta (opcjonalnie)" style="min-width:280px"><input id="apMeta" placeholder="adres wersji (opcjonalnie)" style="min-width:280px"></div>
-      <div class="filters"><input id="apIcon" placeholder="obrazek https://… (opcjonalnie)" style="min-width:280px"><input id="apApk" placeholder="pakiet APK (opcjonalnie)" style="min-width:240px"><button type="button" class="sm" id="apSave">Zapisz aplikację</button><span id="apMsg" class="small"></span></div>
+      <div class="filters"><input id="apIcon" placeholder="obrazek https://… (opcjonalnie)" style="min-width:280px"><input id="apApk" placeholder="pakiet APK (opcjonalnie)" style="min-width:240px"><label class="small" style="display:inline-flex;align-items:center;gap:4px" title="Kafelek widoczny w aplikacji ECU-Perfect Launcher na Androidzie (aplikacja www otwiera się tam z sesją portalu). Wyłącz dla aplikacji z własnym APK albo Web Serial."><input type="checkbox" id="apLauncher" checked> Dostępna w Android Launcher</label><button type="button" class="sm" id="apSave">Zapisz aplikację</button><span id="apMsg" class="small"></span></div>
     </details>
     <details class="addbox" id="orgBox" style="margin-top:14px"><summary>Organizacje (prowadzący aplikacje)</summary>
       <p class="small">Aplikacja innej organizacji niż pl.ecuperfect jest otwierana <b>bez przekazywania sesji logowania</b> (kafelek publiczny albo tylko dla zalogowanych), bez powiązań dokumentów; na kafelku pokazuje się „Serwis zewnętrzny – prowadzi: &lt;nazwa&gt;”. Wyłącznik: status aplikacji albo całej organizacji.</p>
@@ -394,12 +394,12 @@
     <details class="addbox" id="miniBox" style="margin-top:14px"><summary>Mini Apps – ręczna publikacja (zaawansowane)</summary>
       <p class="small">Pliki wydania publikuje <code>deploy.bat miniapp &lt;folder&gt;</code> (sprawdzenie paczki, nigdy nie nadpisuje wersji). Tu rejestrujesz wydanie (manifest pobierany z apps.ecu-perfect.pl), aktywujesz je albo cofasz do poprzedniego. Aplikacja musi być w rejestrze (zwykle pod inną organizacją niż pl.ecuperfect), mieć kafelek i możliwości <b>miniapp.documents</b> / <b>miniapp.vehicle</b>, jeśli manifest o nie prosi.</p>
       <h4 style="margin:10px 0 4px">Nowa Mini App</h4>
-      <p class="small">Jeden zapis: wpis w rejestrze (rodzaj Mini App, adres <code>run.html#app=&lt;id&gt;</code>), organizacja wydawcy, możliwości i kafelek w Pulpicie (= publikacja w portalu). Na czas sprawdzania zostaw widoczność „tylko admin”, potem zmień ją w tabeli aplikacji.</p>
+      <p class="small">Jeden zapis: wpis w rejestrze (rodzaj Mini App, adres <code>run.html#app=&lt;id&gt;</code>), organizacja wydawcy, możliwości i kafelek w Pulpicie (= publikacja w portalu). Domyślnie widoczna dla wszystkich; „tylko admin” – gdy chcesz ją najpierw sprawdzić sam (zmiana później w tabeli aplikacji).</p>
       <div class="filters"><input id="mnId" placeholder="id z manifest.json, np. tripcost" style="min-width:200px"><select id="mnOrg" title="Organizacja wydawcy"></select>
         <input id="mnOrgNew" placeholder="albo nowa organizacja: id, np. pl.zenek" style="min-width:220px"><input id="mnOrgName" placeholder="nazwa wydawcy (widoczna)" style="min-width:180px"><input id="mnOrgDom" placeholder="domena wydawcy" style="min-width:150px"></div>
       <div class="filters"><input id="mnTpl" placeholder="tytuł PL" style="min-width:220px"><input id="mnTen" placeholder="tytuł EN" style="min-width:220px"><input id="mnDpl" placeholder="opis PL (opcjonalnie)" style="min-width:260px"><input id="mnDen" placeholder="opis EN (opcjonalnie)" style="min-width:260px"></div>
-      <div class="filters"><label class="small"><input type="checkbox" id="mnDocs" checked> zapis dokumentów (miniapp.documents)</label><label class="small"><input type="checkbox" id="mnVeh"> pojazd (miniapp.vehicle)</label><label class="small"><input type="checkbox" id="mnLive"> dane auta (miniapp.vehicle_live)</label><label class="small"><input type="checkbox" id="mnLogs"> logi (miniapp.logs_read)</label><label class="small"><input type="checkbox" id="mnGps"> GPS (miniapp.gps)</label><label class="small"><input type="checkbox" id="mnRuns"> przebiegi (miniapp.runs)</label>
-        <select id="mnAccess"><option value="login">kafelek z logowaniem</option><option value="public">kafelek publiczny 🌐</option></select><select id="mnVis"><option value="admin">tylko admin</option><option value="all">widoczna dla wszystkich</option></select>
+      <div class="filters"><label class="small"><input type="checkbox" id="mnDocs" checked> zapis dokumentów (miniapp.documents)</label><label class="small"><input type="checkbox" id="mnVeh"> pojazd (miniapp.vehicle)</label><label class="small"><input type="checkbox" id="mnLive"> dane auta (miniapp.vehicle_live)</label><label class="small"><input type="checkbox" id="mnLogs"> logi (miniapp.logs_read)</label><label class="small"><input type="checkbox" id="mnGps"> GPS (miniapp.gps)</label><label class="small"><input type="checkbox" id="mnRuns"> przebiegi (miniapp.runs)</label><label class="small"><input type="checkbox" id="mnCalc"> obliczenia DynoPerfect (miniapp.calc)</label>
+        <select id="mnAccess"><option value="login">kafelek z logowaniem</option><option value="public">kafelek publiczny 🌐</option></select><select id="mnVis"><option value="all" selected>widoczna dla wszystkich</option><option value="admin">tylko admin</option></select>
         <button type="button" class="sm" id="mnSave">Utwórz Mini App</button><span id="mnMsg" class="small"></span></div>
       <h4 style="margin:14px 0 4px">Wydania</h4>
       <div class="filters"><input id="miniApp" placeholder="id aplikacji, np. powercalc" style="min-width:180px"><input id="miniVer" placeholder="wersja, np. 1.0.0" style="width:120px">
@@ -1596,10 +1596,10 @@
     loadOrgs(); loadPubs(); loadRoles(); loadPubChanges().then(loadSubs); loadMiniList(); loadAiRuns();
     if (r.error) { el.textContent = 'Błąd: ' + r.error.message + ' (czy migracja 20261226000200 jest wgrana?)'; return; }
     var t = document.createElement('table'); t.style.width = '100%';
-    var h = t.insertRow(); ['Kolejność', 'Id', 'Nazwa kwalifikowana', 'Tytuł', 'Status', 'Widoczność', ''].forEach(function (x) { var c = document.createElement('th'); c.textContent = x; h.appendChild(c); });
+    var h = t.insertRow(); ['Kolejność', 'Id', 'Nazwa kwalifikowana', 'Tytuł', 'Status', 'Widoczność', 'Android', ''].forEach(function (x) { var c = document.createElement('th'); c.textContent = x; h.appendChild(c); });
     regApps.forEach(function (a) {
       var row = t.insertRow();
-      [a.sort, a.id, a.qualified, a.title_pl, a.status === 'active' ? 'aktywna' : 'ZAWIESZONA', a.visibility === 'all' ? 'wszyscy' : 'tylko admin'].forEach(function (v) { row.insertCell().textContent = v; });
+      [a.sort, a.id, a.qualified, a.title_pl, a.status === 'active' ? 'aktywna' : 'ZAWIESZONA', a.visibility === 'all' ? 'wszyscy' : 'tylko admin', a.launcher === false ? '–' : '✓'].forEach(function (v) { row.insertCell().textContent = v; });
       var c = row.insertCell();
       c.appendChild(btn('Edytuj', 'ghost', function () { apFill(a); $('apForm').open = true; $('apForm').scrollIntoView({ block: 'center' }); }));
       var sw = btn(a.status === 'active' ? 'Zawieś' : 'Przywróć', 'ghost', async function () {
@@ -1615,6 +1615,11 @@
         url: $('apUrl').value, api_url: $('apApi').value, meta_url: $('apMeta').value, icon_url: $('apIcon').value, apk_package: $('apApk').value };
       var x = await sb.rpc('admin_app_save', { p: p });
       if (x.error) { say('apMsg', admErr(x.error.message), true); return; }
+      var cur = regApps.filter(function (a) { return a.id === p.id.trim().toLowerCase(); })[0], on = $('apLauncher').checked;
+      if (!cur || cur.launcher !== on) {   // flag "Available in the Android Launcher" (migration 20261229000500)
+        var y = await sb.rpc('miniapp_launcher_set', { p_app: p.id.trim().toLowerCase(), p_on: on });
+        if (y.error) { say('apMsg', 'Zapisano aplikację, ale nie flagę Launchera: ' + admErr(y.error.message) + ' (czy migracja 20261229000500 jest wgrana?)', true); loadAppsReg(); return; }
+      }
       say('apMsg', 'Zapisano.'); loadAppsReg();
     };
   }
@@ -1886,12 +1891,22 @@
     function limInp(key, label, ph) { var w = document.createElement('label'), i = document.createElement('input'); i.type = 'number'; i.style.width = '90px'; i.value = own[key] == null ? '' : own[key]; i.placeholder = ph; w.appendChild(document.createTextNode(label + ' ')); w.appendChild(i); lr.appendChild(w); return i; }
     var lMin = limInp('max_min', 'przebieg maks. [min]', String(lim.max_min)), lKb = limInp('max_kb', 'rozmiar maks. [KB]', String(lim.max_kb)), lMb = limInp('quota_mb', 'na użytkownika [MB]', String(lim.quota_mb));
     var lm = div(null, 'font-size:.85rem');
+    // calculation limits (ECUP.calc / ECUP.env, per user; parameters miniapp.calc_hour / calc_day / calc_min / env_hour)
+    var lr2 = div(null, 'display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px;font-size:.88rem'), lrSave = lr;
+    lr2.appendChild(div('Limity obliczeń (ECUP.calc) na użytkownika:', 'font-weight:700'));
+    lr = lr2;
+    var cH = limInp('calc_hour', 'na godzinę', String(lim.calc_hour == null ? 30 : lim.calc_hour)), cD = limInp('calc_day', 'na dobę', String(lim.calc_day == null ? 200 : lim.calc_day)),
+        cM = limInp('calc_min', 'na minutę w aplikacji', String(lim.calc_min == null ? 10 : lim.calc_min)), eH = limInp('env_hour', 'pogoda na godzinę', String(lim.env_hour == null ? 60 : lim.env_hour));
+    lr = lrSave;
+    lr2.appendChild(div('Udane obliczenia w 30 dniach: ' + (a.calc_30d || 0), 'opacity:.8'));
     lr.appendChild(btn('Zapisz limity', 'ghost', async function () {
-      var x = await sb.rpc('admin_miniapp_limits_set', { p_app: a.app, p: { max_min: lMin.value, max_kb: lKb.value, quota_mb: lMb.value } });
+      var x = await sb.rpc('admin_miniapp_limits_set', { p_app: a.app, p: { max_min: lMin.value, max_kb: lKb.value, quota_mb: lMb.value,
+        calc_hour: cH.value, calc_day: cD.value, calc_min: cM.value, env_hour: eH.value } });
       if (x.error) { lm.textContent = admErr(x.error.message); lm.style.color = '#ff4b57'; return; }
-      lm.style.color = ''; lm.textContent = 'Zapisano: ' + x.data.max_min + ' min, ' + x.data.max_kb + ' KB, ' + x.data.quota_mb + ' MB (puste pole = wartość domyślna z Parametrów).';
+      lm.style.color = ''; lm.textContent = 'Zapisano: przebieg ' + x.data.max_min + ' min, ' + x.data.max_kb + ' KB, ' + x.data.quota_mb + ' MB; obliczenia ' +
+        (x.data.calc_hour == null ? '–' : x.data.calc_hour + '/godz., ' + x.data.calc_day + '/dobę, ' + x.data.calc_min + '/min, pogoda ' + x.data.env_hour + '/godz.') + ' (puste pole = wartość domyślna z Parametrów).';
     }));
-    c.appendChild(lr); c.appendChild(lm);
+    c.appendChild(lr); c.appendChild(lr2); c.appendChild(lm);
     c.appendChild(div('Wydania', 'font-weight:700;margin-top:14px'));
     var rl = div(null, 'font-size:.88rem'); c.appendChild(rl); d.appendChild(c);
     var r = await sb.rpc('admin_miniapp_releases', { p_app: a.app });
@@ -1955,7 +1970,7 @@
   mnOrgs();
   $('mnSave').onclick = async function () {
     var p = { id: $('mnId').value.trim(), org_id: $('mnOrg').value, title_pl: $('mnTpl').value, title_en: $('mnTen').value, desc_pl: $('mnDpl').value, desc_en: $('mnDen').value,
-              documents: $('mnDocs').checked, vehicle: $('mnVeh').checked, vehicle_live: $('mnLive').checked, logs_read: $('mnLogs').checked, gps: $('mnGps').checked, runs: $('mnRuns').checked, access: $('mnAccess').value, visibility: $('mnVis').value };
+              documents: $('mnDocs').checked, vehicle: $('mnVeh').checked, vehicle_live: $('mnLive').checked, logs_read: $('mnLogs').checked, gps: $('mnGps').checked, runs: $('mnRuns').checked, calc: $('mnCalc').checked, access: $('mnAccess').value, visibility: $('mnVis').value };
     if ($('mnOrgNew').value.trim()) p.new_org = { id: $('mnOrgNew').value.trim(), name: $('mnOrgName').value.trim(), domain: $('mnOrgDom').value.trim() };
     var x = await sb.rpc('admin_miniapp_create', { p: p });
     if (x.error) { say('mnMsg', admErr(x.error.message), true); return; }
@@ -1981,6 +1996,7 @@
     $('apTpl').value = a.title_pl || ''; $('apTen').value = a.title_en || ''; $('apSpl').value = a.sub_pl || ''; $('apSen').value = a.sub_en || '';
     $('apDpl').value = a.desc_pl || ''; $('apDen').value = a.desc_en || ''; $('apUrl').value = a.url || ''; $('apApi').value = a.api_url || '';
     $('apMeta').value = a.meta_url || ''; $('apIcon').value = a.icon_url || ''; $('apApk').value = a.apk_package || '';
+    $('apLauncher').checked = a.launcher !== false;
     apDictLoad(a.id);
   }
   // requirements of the application in the shared vehicle dictionary (SPEC_slowniki_wspolne.md)

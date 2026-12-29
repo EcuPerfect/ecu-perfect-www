@@ -791,13 +791,19 @@
     var box = $('setList'); box.innerHTML = '';
     card.className = mySet.length && loggedIn ? 'card' : 'card hidden';
     var pe = document.querySelector('[data-pane="settings"] .paneEmpty'); if (pe) pe.className = 'small paneEmpty' + (mySet.length ? ' hidden' : '');
+    var VAL_TXT = { 'launcher.show': { all: [ 'Wszystkie aplikacje', 'All applications' ], mine: [ 'Tylko moje Mini Apps', 'Only my Mini Apps' ] },
+                    'launcher.keep_awake': { '1': [ 'Tak', 'Yes' ], '0': [ 'Nie', 'No' ] } }, lHead = false;
     mySet.forEach(function (a) {
+      if (/^launcher\./.test(a.id) && !lHead) {   // group of the Android Launcher settings (the same in the Launcher: ☰ → Settings)
+        lHead = true; var hd = document.createElement('h3'); hd.style.cssText = 'margin:18px 0 0;font-size:1rem'; hd.textContent = 'ECU-Perfect Launcher (Android)'; box.appendChild(hd);
+        var nt = document.createElement('div'); nt.className = 'small'; nt.textContent = tr('Ustawienia aplikacji na telefon. W Launcherze można je nadpisać tylko dla jednego urządzenia.', 'Settings of the phone app. In the Launcher they can be overridden for one device only.'); box.appendChild(nt);
+      }
       var wrap = document.createElement('div'); wrap.style.cssText = 'margin-top:12px';
       var lab = document.createElement('label'); lab.textContent = tr(a.title_pl || a.description, a.title_en || a.description); wrap.appendChild(lab);
       var sel;
       if (a.allowed_values) {
         sel = document.createElement('select');
-        a.allowed_values.forEach(function (v) { var o = document.createElement('option'); o.value = v; o.textContent = v === '' ? tr('Automatycznie (wg języka)', 'Automatic (by language)') : v; sel.appendChild(o); });
+        a.allowed_values.forEach(function (v) { var o = document.createElement('option'); o.value = v; o.textContent = v === '' ? tr('Automatycznie (wg języka)', 'Automatic (by language)') : VAL_TXT[a.id] && VAL_TXT[a.id][v] ? tr(VAL_TXT[a.id][v][0], VAL_TXT[a.id][v][1]) : v; sel.appendChild(o); });
         sel.value = a.value;
       } else { sel = document.createElement('input'); sel.value = a.value; }
       wrap.appendChild(sel);

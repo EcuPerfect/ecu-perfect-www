@@ -121,8 +121,9 @@
       });
     }
     // ---- delivery: the source feeds the newest values; every subscription sends its names at its own rate
-    function feed(t, flat, sampleT) {
-      var now = Date.now(); Object.keys(flat).forEach(function (n) { last[n] = { v: flat[n], t: t, at: now, st: sampleT || t }; });
+    function feed(t, flat, sampleT, mono) {   // mono = monotonic device clock (LPKIT >= 1.5.3 gives it; else now) – common axis with GPS
+      var now = Date.now(), mo = mono != null ? mono : Math.round((performance.timeOrigin + performance.now()) * 10) / 10;
+      Object.keys(flat).forEach(function (n) { last[n] = { v: flat[n], t: t, at: now, mono: mo, st: sampleT || t }; });
     }
     function value(n, hz) {
       var x = last[n]; if (!x || x.v == null) return { v: null, q: { sample_t: x ? x.st : null, age_ms: null, status: x ? 'unavailable' : 'unavailable' } };
@@ -133,9 +134,9 @@
     function deliver(id) {
       var s = subs[id]; if (!s || !conn) return;
       if (conn.state === 'connecting' || (player && player.paused && s.sent)) return;
-      var v = {}, q = {}, t = 0, at = 0; s.names.forEach(function (n) { var x = value(n, s.hz); v[n] = x.v; q[n] = x.q; if (last[n]) { t = Math.max(t, last[n].t); at = Math.max(at, last[n].at); } });
+      var v = {}, q = {}, t = 0, at = 0, mono = 0; s.names.forEach(function (n) { var x = value(n, s.hz); v[n] = x.v; q[n] = x.q; if (last[n]) { t = Math.max(t, last[n].t); at = Math.max(at, last[n].at); mono = Math.max(mono, last[n].mono || 0); } });
       s.sent = true;   // at = when the platform received the newest value (ms UTC): the common time axis with GPS samples
-      push({ ecup: 1, ev: 'live', sub: id, t: t, at: at || Date.now(), source: conn.source === 'car' ? 'live' : conn.source, v: v, q: s.quality ? q : undefined });
+      push({ ecup: 1, ev: 'live', sub: id, t: t, at: at || Date.now(), mono_ms: mono || null, source: conn.source === 'car' ? 'live' : conn.source, v: v, q: s.quality ? q : undefined });
     }
     function lost(on, reason, code) {
       if (!conn) return;
@@ -154,7 +155,7 @@
       var K = await o.kit(), lang = o.lang() === 'en' ? 'en' : 'pl';
       var res = await K.vda.open({ source: ch.source, car: ch.car ? ch.car.car : null, iface: ch.car ? ch.car.iface : null, fuel: ch.car ? ch.car.fuel : null,
         signals: names, app: o.app || '',
-        onValues: function (list) { (list || []).forEach(function (x) { feed(x.t, x.values || {}); }); },
+        onValues: function (list) { (list || []).forEach(function (x) { feed(x.t, x.values || {}, null, x.mono_ms); }); },
         onState: function (s) {
           if (!conn || !conn.kit) return;
           if (s.state === 'lost') lost(true, s[lang] || s.code, s.code);

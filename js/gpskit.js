@@ -6,23 +6,32 @@
    speed is always km/h (Doppler speed of the receiver, never computed from positions). */
 (function (root) {
 "use strict";
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 // DRG69 (text Dragy): the value after "@" is the receiver speed. Unit not confirmed by a drive yet (2026-12-29: a hand
 // movement test points to km/h) - this factor turns it into km/h; change only here (and in the Java twin + server).
 const DRG69_KMH_PER_UNIT = 1;
 
 // ------------------------------------------------------------------------------------------------ sample
 // {t_utc_ms, t_ses_ms, lat, lon, speed (km/h), heading (deg), alt (m), acc (m, horizontal), speed_acc (km/h), hdop,
-//  sats, fix (0 none, 2 2D, 3 3D), hz, source, raw}   + t_gnss (s, UBX only: time of week + week wraps, like the
-//  measurement file).  Unknown values are null.
+//  sats, fix (0 none, 2 2D, 3 3D), hz, source, raw, mono_ms}   + t_gnss (s, UBX only: time of week + week wraps,
+//  like the measurement file). mono_ms (1.1.0) = monotonic device clock at receipt (web: performance.timeOrigin +
+//  performance.now()) - the common time axis with the car data (LPKIT anchors); the offset mono_ms - t_utc_ms is
+//  worked out by the consumer, not here. Unknown values are null.
 function sample(o){
   return {t_utc_ms: num(o.t_utc_ms), t_ses_ms: num(o.t_ses_ms), lat: num(o.lat), lon: num(o.lon), speed: num(o.speed),
     heading: num(o.heading), alt: num(o.alt), acc: num(o.acc), speed_acc: num(o.speed_acc), hdop: num(o.hdop),
     sats: o.sats == null ? null : o.sats | 0, fix: o.fix | 0, hz: num(o.hz), source: o.source || "?", raw: o.raw == null ? null : o.raw,
-    t_gnss: o.t_gnss == null ? undefined : o.t_gnss};
+    mono_ms: num(o.mono_ms), t_gnss: o.t_gnss == null ? undefined : o.t_gnss};
 }
 function num(x){ return x == null || x === "" || !isFinite(x) ? null : +x; }
 const now = () => (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+const mono = () => (typeof performance !== "undefined" && performance.now) ? (performance.timeOrigin || 0) + performance.now() : Date.now();
+// Dragy format by content (1.1.0; before: by the first byte - a first notification starting in the middle of a DRG69
+// line chose UBX and gave no samples): B5 62 = UBX, "@," or "$G" = DRG69 text; data without these marks is skipped
+// (text marks count only when the whole piece is printable text - a UBX piece may hold the bytes of "@," by chance)
+function sniff(b){ const text = b.every(x => (x >= 0x20 && x < 0x7F) || x === 13 || x === 10);
+  for (let i = 0; i + 1 < b.length; i++){ const x = b[i], y = b[i + 1];
+    if (x === 0xB5 && y === 0x62) return "ubx"; if (text && ((x === 0x40 && y === 0x2C) || (x === 0x24 && y === 0x47))) return "drg69"; } return null; }
 // sample rate from the receiver times (median of the last 20 steps)
 function rate(){ const d = []; let last = null;
   return t => { if (t == null) return null; if (last != null && t > last){ d.push(t - last); if (d.length > 20) d.shift(); } last = t;
@@ -44,15 +53,16 @@ function toText(x){ return typeof x === "string" ? x : new TextDecoder().decode(
 function parser(kind, opts){
   opts = opts || {};
   const clock = opts.clock || now, t0 = opts.t0 != null ? opts.t0 : clock(), ref = opts.refTime || (() => Date.now());
-  const st = {kind, chunks: 0, bytes: 0, samples: 0, nofix: 0, bad: 0, ubx: {}, pvt: 0, lines: 0, vtg: null, rmc: 0, gga: 0};
+  const st = {kind, chunks: 0, bytes: 0, skipped: 0, samples: 0, nofix: 0, bad: 0, ubx: {}, pvt: 0, lines: 0, vtg: null, rmc: 0, gga: 0};
   const hz = rate();
-  const out = o => { o.t_ses_ms = clock() - t0; o.hz = hz(o.t_utc_ms != null ? o.t_utc_ms : o.t_gnss != null ? o.t_gnss * 1000 : null);
+  const monoClock = opts.mono || mono;
+  const out = o => { o.t_ses_ms = clock() - t0; o.mono_ms = monoClock(); o.hz = hz(o.t_utc_ms != null ? o.t_utc_ms : o.t_gnss != null ? o.t_gnss * 1000 : null);
     const s = sample(o); st.samples++; if (s.fix < 2) st.nofix++; if (opts.onSample) opts.onSample(s); return s; };
   let impl = null;
   const P = {kind, stats: st,
     feed(x){ st.chunks++; st.bytes += x.length;
       if (!impl){ let k = kind;
-        if (k === "dragy"){ const b = toBytes(x); k = b[0] === 0x40 || b[0] === 0x24 ? "drg69" : "ubx"; }    // "@" / "$" = text Dragy
+        if (k === "dragy"){ k = sniff(toBytes(x)); if (!k){ st.skipped = (st.skipped || 0) + 1; return; } }
         P.kind = st.kind = k; impl = k === "ubx" ? ubxImpl(st, out) : k === "drg69" ? drg69Impl(st, out, opts, ref) : nmeaImpl(st, out, opts); }
       impl(x); }};
   return P;
@@ -145,19 +155,20 @@ const dragy = {
   // connects GATT, starts the stream and answers the challenge. opts: onData(Uint8Array), onBattery(%), log(text)
   async gatt(dev, opts){
     const log = opts.log || (() => {}), hex = u => Array.from(u, x => x.toString(16).padStart(2, "0")).join(" ");
+    const tok = dev._gkTok = (dev._gkTok || 0) + 1;            // reconnect: listeners of an earlier connection stay silent
     const srv = await dev.gatt.connect(), svc = await srv.getPrimaryService(dragy.SERVICE);
     const st = await svc.getCharacteristic(dragy.STREAM);
     try { const chs = await svc.getCharacteristics(); log("dragy " + (dev.name || "?") + " characteristics: " + chs.map(c => String(c.uuid).slice(4, 8)).join(" ")); } catch(e){}
-    st.addEventListener("characteristicvaluechanged", e => { const v = e.target.value; opts.onData(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)); });
+    st.addEventListener("characteristicvaluechanged", e => { if (dev._gkTok !== tok) return; const v = e.target.value; opts.onData(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)); });
     await st.startNotifications();
     try { const s4 = await svc.getCharacteristic(dragy.STATUS);
-      s4.addEventListener("characteristicvaluechanged", e => { const v = e.target.value; if (v.byteLength >= 2 && v.getUint8(1) <= 100 && opts.onBattery) opts.onBattery(v.getUint8(1)); });
+      s4.addEventListener("characteristicvaluechanged", e => { if (dev._gkTok !== tok) return; const v = e.target.value; if (v.byteLength >= 2 && v.getUint8(1) <= 100 && opts.onBattery) opts.onBattery(v.getUint8(1)); });
       await s4.startNotifications(); } catch(e){}
     const cfg = await svc.getCharacteristic(dragy.CFG), ch = await cfg.readValue();
     const a = ch.getUint8(0), b = ch.getUint8(1), resp = new Uint8Array([a, b, a ^ b, a & b]);
     log("dragy handshake: read " + hex(new Uint8Array(ch.buffer, ch.byteOffset, ch.byteLength)) + " -> write " + hex(resp));
     if (cfg.writeValueWithResponse) await cfg.writeValueWithResponse(resp); else await cfg.writeValue(resp);
-    return {disconnect(){ try { if (dev.gatt.connected) dev.gatt.disconnect(); } catch(e){} }};
+    return {disconnect(){ if (dev._gkTok === tok) dev._gkTok++; try { if (dev.gatt.connected) dev.gatt.disconnect(); } catch(e){} }};
   }
 };
 // serial port (Web Serial: COM / USB / Bluetooth SPP), 8N1 -> onText(chunk). -> {close()} or null when it can't open
@@ -174,9 +185,9 @@ function phone(opts){
   if (!(typeof navigator !== "undefined" && navigator.geolocation)){ if (opts.onError) opts.onError(Object.assign(new Error("no geolocation"), {code: "NO_GEO"})); return {stop(){}}; }
   const id = navigator.geolocation.watchPosition(p => { const c = p.coords;
     const s = sample({t_utc_ms: p.timestamp, t_ses_ms: clock() - t0, lat: c.latitude, lon: c.longitude, speed: c.speed == null ? null : c.speed * 3.6,
-      heading: c.heading, alt: c.altitude, acc: c.accuracy, speed_acc: null, hdop: null, sats: null, fix: 3, hz: hz(p.timestamp), source: "phone", raw: null});
+      heading: c.heading, alt: c.altitude, acc: c.accuracy, speed_acc: null, hdop: null, sats: null, fix: 3, hz: hz(p.timestamp), source: "phone", raw: null, mono_ms: mono()});
     if (opts.onSample) opts.onSample(s); },
-    e => { if (opts.onError) opts.onError(Object.assign(new Error(e.message), {code: e.code === 1 ? "GEO_DENIED" : "GEO_ERROR"})); },
+    e => { if (opts.onError) opts.onError(Object.assign(new Error(e.message), {code: e.code === 1 ? "GEO_DENIED" : e.code === 2 ? "GEO_UNAVAILABLE" : e.code === 3 ? "GEO_TIMEOUT" : "GEO_ERROR"})); },
     {enableHighAccuracy: true, maximumAge: 0, timeout: 30000});
   return {stop(){ navigator.geolocation.clearWatch(id); }};
 }
@@ -186,13 +197,13 @@ function replay(samples, opts){
   let i = 0, timer = null, stopped = false, done;
   const fin = new Promise(res => { done = res; });
   const tick = () => { if (stopped) return; const el = (clock() - t0) * r, base = list[0].t_utc_ms;
-    while (i < list.length && list[i].t_utc_ms - base <= el){ const s = Object.assign({}, list[i], {t_ses_ms: clock() - t0, source: "replay:" + list[i].source}); i++; if (opts.onSample) opts.onSample(s); }
+    while (i < list.length && list[i].t_utc_ms - base <= el){ const s = Object.assign({}, list[i], {t_ses_ms: clock() - t0, mono_ms: mono(), source: "replay:" + list[i].source}); i++; if (opts.onSample) opts.onSample(s); }
     if (i >= list.length){ done(true); return; } timer = setTimeout(tick, 20); };
   if (list.length) tick(); else done(true);
   return {stop(){ stopped = true; clearTimeout(timer); done(false); }, done: fin};
 }
 // decode a whole recording (file / test fixture): kind as in parser(), data = bytes or text -> samples
-function decodeAll(kind, data, opts){ const res = []; const p = parser(kind, Object.assign({}, opts, {onSample: s => res.push(s), clock: () => 0, t0: 0}));
+function decodeAll(kind, data, opts){ const res = []; const p = parser(kind, Object.assign({mono: () => 0}, opts, {onSample: s => res.push(s), clock: () => 0, t0: 0}));
   p.feed(data); return {samples: res, stats: p.stats, kind: p.kind}; }
 
 const GPSKIT = {VERSION, DRG69_KMH_PER_UNIT, parser, decodeAll, sample, dragy, serialOpen, phone, replay, _nmeaFields: nmeaFields, _dayOf: dayOf};

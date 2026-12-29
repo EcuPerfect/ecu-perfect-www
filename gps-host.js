@@ -9,9 +9,10 @@
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function btn(text, cls, fn) { var b = el('button', cls || '', text); b.type = 'button'; b.onclick = fn; return b; }
   function E(code, msg) { var e = new Error(msg || code); e.code = code; return e; }
+  function monoNow() { return Math.round((performance.timeOrigin + performance.now()) * 10) / 10; }
   function fmtT(ms) { var s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
   function num(x, d) { return x == null ? '–' : (Math.round(x * Math.pow(10, d)) / Math.pow(10, d)).toString().replace('.', ','); }
-  var FIELDS = ['t_utc_ms', 't_ses_ms', 'lat', 'lon', 'speed', 'heading', 'alt', 'acc', 'speed_acc', 'hdop', 'sats', 'fix', 'hz', 'source'];
+  var FIELDS = ['t_utc_ms', 't_ses_ms', 'mono_ms', 'lat', 'lon', 'speed', 'heading', 'alt', 'acc', 'speed_acc', 'hdop', 'sats', 'fix', 'hz', 'source'];
 
   // ---------------------------------------------------------------- recorded drives (demo file, files chosen by the user)
   // demo file: { name, source, hz, cols: [...FIELDS without source], rows: [[...], ...] }
@@ -46,7 +47,11 @@
       if (conn) { conn.state = st; conn.reason = reason || null; }
       push({ ecup: 1, ev: 'gpsstate', s: { state: st, source: conn ? conn.source : null, hz: info.hz, reason: reason || null } }); bar();
     }
-    function clean(s) { var x = {}; FIELDS.forEach(function (k) { x[k] = s[k] === undefined ? null : s[k]; }); x.at = Date.now(); return x; }
+    function clean(s) {
+      var x = {}; FIELDS.forEach(function (k) { x[k] = s[k] === undefined ? null : s[k]; }); x.at = Date.now();
+      if (x.mono_ms == null) x.mono_ms = monoNow();   // common time axis with car data (gpskit >= 1.1.0 gives it itself)
+      return x;
+    }
     function onSample(s) {
       if (!conn) return;
       var x = clean(s); info.last = Date.now();
@@ -105,22 +110,30 @@
           onError: function (e) {
             if (my !== gen) return;
             var m = e.code === 'GEO_DENIED' ? tr('brak zgody przeglądarki na położenie – zezwól w ustawieniach strony', 'the browser does not allow the position – allow it in the site settings')
-                  : e.code === 'NO_GEO' ? tr('przeglądarka nie podaje położenia', 'the browser gives no position') : tr('położenie niedostępne – włącz lokalizację', 'position unavailable – switch the location on');
+                  : e.code === 'NO_GEO' ? tr('przeglądarka nie podaje położenia', 'the browser gives no position')
+                  : e.code === 'GEO_TIMEOUT' ? tr('brak położenia przez 30 s – wyjdź pod otwarte niebo', 'no position for 30 s – go under the open sky')
+                  : tr('położenie niedostępne – włącz lokalizację w urządzeniu', 'position unavailable – switch the location on in the device');
             if (first) { first = false; reject(E(e.code === 'GEO_DENIED' ? 'GPS_DENIED' : 'GPS_NO_SOURCE', m)); } else state('lost', m);
           } });
       });
     }
     function startReplay(my, samples, name, source) {
       if (!samples.length) throw E('GPS_NO_SOURCE', tr('nagranie nie ma próbek GPS', 'the recording has no GPS samples'));
+      samples = samples.filter(function (x) { return x.t_utc_ms != null; });
+      if (!samples.length) throw E('GPS_NO_SOURCE', tr('nagranie nie ma czasu GPS w próbkach', 'the recording has no GPS time in its samples'));
       var t0 = samples[0].t_utc_ms, dur = samples[samples.length - 1].t_utc_ms - t0;
-      conn.replay = { samples: samples, rate: 1, dur: dur, started: 0, ended: false, player: null, name: name };
-      function run(rate) {
-        var r = conn.replay; if (r.player) r.player.stop();
-        r.rate = rate; r.ended = false; r.started = Date.now();
-        r.player = GPSKIT.replay(samples, { rate: rate, clock: function () { return performance.now(); }, onSample: function (s) { if (my === gen) onSample(s); } });
-        r.player.done.then(function (full) { if (full && my === gen && conn) { r.ended = true; state('demo', 'end'); } });
-      }
-      conn.replay.run = run; run(1);
+      // own player: changing the speed keeps the position (Przemek 2026-12-29); "Restart" starts from the beginning
+      var r = conn.replay = { samples: samples, rate: 1, dur: dur, pos: 0, i: 0, at: performance.now(), ended: false, name: name, t0ses: performance.now() };
+      r.timer = setInterval(function () {
+        if (my !== gen) return clearInterval(r.timer);
+        var now = performance.now(); if (!r.ended) r.pos += (now - r.at) * r.rate; r.at = now;
+        while (r.i < samples.length && samples[r.i].t_utc_ms - t0 <= r.pos) {
+          onSample(Object.assign({}, samples[r.i], { t_ses_ms: Math.round(now - r.t0ses), mono_ms: monoNow(), source: 'replay:' + (samples[r.i].source || 'gps') })); r.i++;
+        }
+        if (!r.ended && r.i >= samples.length) { r.ended = true; state('demo', 'end'); }
+      }, 20);
+      r.speed = function (rate) { r.rate = rate; r.at = performance.now(); bar(); };
+      r.restart = function () { r.pos = 0; r.i = 0; r.ended = false; r.at = performance.now(); state('demo'); };
       return { source: source, name: name };
     }
     function chooseSource() {
@@ -180,7 +193,7 @@
         try { if (conn.gatt) conn.gatt.disconnect(); } catch (e) { }
         try { if (conn.serial) conn.serial.close(); } catch (e) { }
         try { if (conn.phone) conn.phone.stop(); } catch (e) { }
-        try { if (conn.replay && conn.replay.player) conn.replay.player.stop(); } catch (e) { }
+        try { if (conn.replay) clearInterval(conn.replay.timer); } catch (e) { }
       }
       var had = !!conn; conn = null;
       if (had && !silent) push({ ecup: 1, ev: 'gpsstate', s: { state: 'stopped', source: null, hz: null, reason: null } });
@@ -203,14 +216,14 @@
         if (conn && conn.state === 'lost') parts.push(tr('brak sygnału', 'no signal') + (conn.reason ? ' – ' + conn.reason : ''));
         if (info.hz) parts.push(num(info.hz, info.hz < 5 ? 1 : 0) + ' Hz'); if (info.sats != null) parts.push(tr('satelity: ', 'satellites: ') + info.sats);
         if (info.acc != null) parts.push(tr('dokładność ', 'accuracy ') + num(info.acc, 1) + ' m'); if (info.battery != null) parts.push(tr('bateria ', 'battery ') + info.battery + '%');
-        if (conn && conn.replay) parts.push(conn.replay.ended ? tr('koniec nagrania', 'end of the recording') : fmtT(Math.min(conn.replay.dur, (Date.now() - conn.replay.started) * conn.replay.rate)) + ' / ' + fmtT(conn.replay.dur));
+        if (conn && conn.replay) parts.push(conn.replay.ended ? tr('koniec nagrania', 'end of the recording') : fmtT(Math.min(conn.replay.dur, conn.replay.pos)) + ' / ' + fmtT(conn.replay.dur));
         if (conn && conn.source === 'phone' && info.hz && info.hz < 5) parts.push(tr('za wolno do pomiaru czasów', 'too slow for timing'));
         live.textContent = parts.length ? ' · ' + parts.join(' · ') : '';
       }
       upd(); barTimer = setInterval(function () { if (!conn) return clearInterval(barTimer); upd(); }, 500);
       if (conn.replay) {
-        [1, 2, 4].forEach(function (x) { b.appendChild(btn(x + '×', 'small' + (conn.replay.rate === x ? '' : ' ghost'), function () { conn.replay.run(x); state('demo'); })); });
-        b.appendChild(btn(tr('Od nowa', 'Restart'), 'small ghost', function () { conn.replay.run(conn.replay.rate); state('demo'); }));
+        [1, 2, 4].forEach(function (x) { var k = btn(x + '×', 'small' + (conn.replay.rate === x ? '' : ' ghost'), function () { conn.replay.speed(x); }); k.disabled = conn.replay.rate === x; b.appendChild(k); });
+        b.appendChild(btn(tr('Od nowa', 'Restart'), 'small ghost', function () { conn.replay.restart(); }));
       }
       b.appendChild(btn(tr('Rozłącz GPS', 'Disconnect GPS'), 'small ghost', function () { stop(); }));
     }
@@ -299,7 +312,111 @@
     return { name: name, bytes: bytes.length };
   }
 
+  // ---- calculations (ECUP.calc / ECUP.env): request check + SIMULATION for the test page (real numbers: DynoPerfect on the server)
+  var CALC_OPS = { 'calc.power': 'calc_power', 'calc.losses': 'calc_losses', 'env.conditions': 'env_conditions' };
+  function calcErr(code, pl, en, lang) { var e = new Error(code + ': ' + (lang === 'en' ? en : pl)); e.code = code; return e; }
+  function calcCheck(op, a, lang) {   // -> clean JSON body for the service (only known keys, numbers)
+    a = a || {}; var E = function (code, pl, en) { return calcErr(code, pl, en, lang); };
+    function num(x) { return typeof x === 'number' && isFinite(x); }
+    if (op === 'env_conditions') {
+      if (!num(a.lat) || !num(a.lon) || Math.abs(a.lat) > 90 || Math.abs(a.lon) > 180) throw E('CALC_INPUT', 'lat/lon – liczby (stopnie)', 'lat/lon – numbers (degrees)');
+      var t = a.t == null ? Date.now() : a.t;
+      if (!num(t) || t > Date.now() + 3600000 || t < Date.now() - 7 * 86400000) throw E('CALC_INPUT', 't – czas UTC w ms, maks. 7 dni wstecz', 't – UTC time in ms, max 7 days back');
+      return { lat: a.lat, lon: a.lon, t: Math.round(t) };
+    }
+    if (!Array.isArray(a.t) || !Array.isArray(a.speed) || a.t.length !== a.speed.length) throw E('CALC_INPUT', 't i speed – listy liczb tej samej długości', 't and speed – lists of numbers of the same length');
+    var n = a.t.length;
+    if (n < 10) throw E('CALC_TOO_SHORT', n + ' punktów, potrzeba co najmniej 10', n + ' points, at least 10 needed');
+    if (n > 2000) throw E('CALC_TOO_LONG', n + ' punktów, maks. 2000 – wybierz jeden odcinek', n + ' points, max 2000 – choose one section');
+    for (var i = 0; i < n; i++) {
+      if (!num(a.t[i]) || !num(a.speed[i])) throw E('CALC_INPUT', 'punkt ' + i + ': t i speed muszą być liczbami', 'point ' + i + ': t and speed must be numbers');
+      if (i && a.t[i] <= a.t[i - 1]) throw E('CALC_INPUT', 'punkt ' + i + ': t musi rosnąć (sekundy)', 'point ' + i + ': t must rise (seconds)');
+    }
+    var out = { t: a.t.slice(), speed: a.speed.slice() };
+    ['alt', 'rpm'].forEach(function (k) {
+      if (a[k] == null) return;
+      if (!Array.isArray(a[k]) || a[k].length !== n || a[k].some(function (x) { return x !== null && !num(x); })) throw E('CALC_INPUT', k + ' – lista liczb (albo null) tej samej długości co t', k + ' – list of numbers (or null) as long as t');
+      out[k] = a[k].slice();
+    });
+    if (op === 'calc_losses' && out.rpm) delete out.rpm;
+    var v = a.vehicle || {};
+    if (!num(v.mass_kg) || v.mass_kg < 200 || v.mass_kg > 10000) throw E('CALC_INPUT', 'vehicle.mass_kg – masa auta 200–10000 kg', 'vehicle.mass_kg – car mass 200–10000 kg');
+    out.vehicle = { mass_kg: v.mass_kg };
+    if (v.load_kg != null) { if (!num(v.load_kg) || v.load_kg < 0 || v.load_kg > 2000) throw E('CALC_INPUT', 'vehicle.load_kg – 0–2000 kg', 'vehicle.load_kg – 0–2000 kg'); out.vehicle.load_kg = v.load_kg; }
+    if (op === 'calc_power') {
+      if (v.drive != null) { if (['fwd', 'rwd', 'awd'].indexOf(v.drive) < 0) throw E('CALC_INPUT', 'vehicle.drive – fwd, rwd albo awd', 'vehicle.drive – fwd, rwd or awd'); out.vehicle.drive = v.drive; }
+      if (v.tyre != null) { if (typeof v.tyre !== 'string' || v.tyre.length > 20) throw E('CALC_INPUT', 'vehicle.tyre – np. 225/45R17', 'vehicle.tyre – e.g. 225/45R17'); out.vehicle.tyre = v.tyre; }
+      if (v.rpm_per_kmh != null) { if (!num(v.rpm_per_kmh) || v.rpm_per_kmh <= 0 || v.rpm_per_kmh > 500) throw E('CALC_INPUT', 'vehicle.rpm_per_kmh – liczba > 0', 'vehicle.rpm_per_kmh – number > 0'); out.vehicle.rpm_per_kmh = v.rpm_per_kmh; }
+      if (v.loss != null) {
+        if (!v.loss || !num(v.loss.A) || !num(v.loss.B)) throw E('CALC_INPUT', 'vehicle.loss – { A, B } z calc.losses', 'vehicle.loss – { A, B } from calc.losses');
+        out.vehicle.loss = { A: v.loss.A, B: v.loss.B }; out.vehicle.loss_source = v.loss_source === 'measured' ? 'measured' : 'user';
+      }
+      if (a.options && typeof a.options === 'object') out.options = { din: a.options.din !== false };
+    }
+    var c = a.conditions;
+    if (c != null) {
+      if (num(c.temp) && num(c.pressure)) out.conditions = { temp: c.temp, pressure: c.pressure };
+      else if (num(c.lat) && num(c.lon)) out.conditions = { lat: c.lat, lon: c.lon };
+      else throw E('CALC_INPUT', 'conditions – { temp, pressure } albo { lat, lon }', 'conditions – { temp, pressure } or { lat, lon }');
+    }
+    return out;
+  }
+  function calcSim(op, a, lang) {   // rough physics, ONLY so the app can be tested; marked data.simulated
+    var E = function (code, pl, en) { return calcErr(code, pl, en, lang); };
+    var warn = [{ code: 'CALC_SIMULATED', level: 'warn', pl: 'Symulacja strony testu – prawdziwy wynik liczy DynoPerfect po publikacji.', en: 'Test page simulation – DynoPerfect calculates the real result after publication.' }];
+    var res = function (data) { data.simulated = true; return { data: data, messages: warn, version: 'simulation', request_id: 'sim-' + Date.now() }; };
+    if (op === 'env_conditions') return res({ temp: 15, pressure: 1013, humidity: 50, rho: 1.225, din_factor: 1, source: 'simulation', at: a.t });
+    var n = a.t.length, dur = a.t[n - 1] - a.t[0], hz = (n - 1) / dur, m = a.vehicle.mass_kg + (a.vehicle.load_kg || 0), rho = 1.225;
+    if (hz < 5) throw E('CALC_LOW_RATE', Math.round(hz * 10) / 10 + ' Hz, potrzeba min. 5 Hz (Dragy: 10 Hz)', Math.round(hz * 10) / 10 + ' Hz, at least 5 Hz needed (Dragy: 10 Hz)');
+    var v = a.speed.map(function (x) { return x / 3.6; }), dv = a.speed[n - 1] - a.speed[0], top = Math.max.apply(null, a.speed) - a.speed[0];
+    if (op === 'calc_losses') {
+      if (dur < 8) throw E('CALC_TOO_SHORT', Math.round(dur * 10) / 10 + ' s, potrzeba min. 8 s wybiegu', Math.round(dur * 10) / 10 + ' s, at least 8 s of coast-down needed');
+      if (-dv < 30) throw E('CALC_NOT_COAST', 'spadek prędkości ' + Math.round(-dv) + ' km/h, potrzeba min. 30 km/h', 'speed drop ' + Math.round(-dv) + ' km/h, at least 30 km/h needed');
+      var X = [], Y = [];
+      for (var i = 1; i < n - 1; i++) { var acc = (v[i + 1] - v[i - 1]) / (a.t[i + 1] - a.t[i - 1]); X.push(v[i] * v[i]); Y.push(-m * acc); }
+      var k = X.length, sx = 0, sy = 0, sxx = 0, sxy = 0; for (i = 0; i < k; i++) { sx += X[i]; sy += Y[i]; sxx += X[i] * X[i]; sxy += X[i] * Y[i]; }
+      var B = (k * sxy - sx * sy) / (k * sxx - sx * sx || 1), A = (sy - B * sx) / k, my = sy / k, ss = 0, se = 0;
+      for (i = 0; i < k; i++) { ss += (Y[i] - my) * (Y[i] - my); se += (Y[i] - A - B * X[i]) * (Y[i] - A - B * X[i]); }
+      return res({ loss: { A: Math.round(A), B: Math.round(B * 1000) / 1000 }, conditions: { temp: 15, pressure: 1013, rho: rho }, slope: 0,
+                   fit: { r2: Math.round((1 - se / (ss || 1)) * 1000) / 1000, points: k }, valid_kmh: [Math.round(Math.min.apply(null, a.speed)), Math.round(Math.max.apply(null, a.speed))] });
+    }
+    if (dur < 3) throw E('CALC_TOO_SHORT', Math.round(dur * 10) / 10 + ' s, potrzeba min. 3 s przyspieszenia', Math.round(dur * 10) / 10 + ' s, at least 3 s of acceleration needed');
+    if (top < 20) throw E('CALC_NOT_ACCEL', 'przyrost prędkości ' + Math.round(top) + ' km/h, potrzeba min. 20 km/h', 'speed gain ' + Math.round(top) + ' km/h, at least 20 km/h needed');
+    var L = a.vehicle.loss, lossF = function (x) { return L ? L.A + L.B * x * x : 0.012 * m * 9.81 + 0.5 * rho * 0.65 * x * x; };
+    var bins = {}, ratio = [];
+    for (i = 1; i < n - 1; i++) {
+      var ac = (v[i + 1] - v[i - 1]) / (a.t[i + 1] - a.t[i - 1]), pw = m * 1.04 * ac * v[i], kmh = Math.round(a.speed[i]), b = bins[kmh] || (bins[kmh] = { w: 0, e: 0, r: 0, rn: 0, c: 0 });
+      b.w += pw; b.e += pw + lossF(v[i]) * v[i]; b.c++;
+      if (a.rpm && a.rpm[i] != null) { b.r += a.rpm[i]; b.rn++; if (a.speed[i] > 10) ratio.push(a.rpm[i] / a.speed[i]); }
+    }
+    ratio.sort(function (p, q) { return p - q; });
+    var rpk = a.vehicle.rpm_per_kmh || (ratio.length ? ratio[ratio.length >> 1] : null), curve = [], peak = null;
+    Object.keys(bins).map(Number).sort(function (p, q) { return p - q; }).forEach(function (kmh) {
+      var b = bins[kmh], ps = b.e / b.c / 735.5, rpm = b.rn ? b.r / b.rn : rpk ? kmh * rpk : null;
+      var p = { kmh: kmh, ps_wheel: Math.round(b.w / b.c / 735.5 * 10) / 10, ps: Math.round(ps * 10) / 10 };
+      if (rpm) { p.rpm = Math.round(rpm); p.nm = Math.round(ps * 735.5 / (2 * Math.PI * rpm / 60)); }
+      curve.push(p); if (!peak || p.ps > peak.ps) peak = { ps: p.ps, at_kmh: kmh, at_rpm: p.rpm, nm: p.nm };
+    });
+    var r = res({ curve: curve, peak: peak, rpm_per_kmh: rpk ? Math.round(rpk * 100) / 100 : null, conditions: { temp: 15, pressure: 1013, rho: rho, din_factor: 1, source: 'simulation' },
+                  slope: 0, loss_source: L ? (a.vehicle.loss_source || 'user') : 'default', loss_uncertainty_pct: L ? null : 15, rate_hz: Math.round(hz * 10) / 10 });
+    if (!L) r.messages.push({ code: 'CALC_LOSS_DEFAULT', level: 'warn', pl: 'Straty z modelu domyślnego – wynik orientacyjny ±15 %', en: 'Losses from the default model – approximate result ±15 %', data: { loss_uncertainty_pct: 15 } });
+    return r;
+  }
+  // real call: downloads service proxy -> DynoPerfect (limits and permission checked by the database)
+  async function calcCall(dl, token, app, version, cmd, a, lang) {
+    var op = CALC_OPS[cmd], body = calcCheck(op, a, lang), res, out;
+    try {
+      res = await fetch(dl.replace(/\/$/, '') + '/api/v1/miniapp/calc/' + op, { method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token, 'X-Client': 'ecup-miniapp-host' },
+        body: JSON.stringify({ app: app, version: version, args: body }) });
+      out = await res.json();
+    } catch (e) { throw calcErr('CALC_DOWN', 'brak połączenia z usługą obliczeń – sprawdź internet; nie liczy się do limitu', 'no connection to the calculation service – check the internet; not counted', lang); }
+    if (out && out.ok) return { data: out.data, messages: out.messages || [], version: out.version, request_id: out.request_id };
+    var m = (out && out.messages && out.messages[0]) || {}, e = new Error((m.code || 'CALC_DOWN') + ': ' + ((lang === 'en' ? m.en : m.pl) || ('HTTP ' + res.status)));
+    e.code = m.code || 'CALC_DOWN'; if (m.data) e.data = m.data; throw e;
+  }
   window.GPSHOST = { create: create, decodeFile: decodeFile, demoSamples: demoSamples };
   window.MINIRUNS = { check: runCheck, gzip: gzip, gunzip: gunzip, memory: runsMemory };
   window.MINIDL = { download: download };
+  window.MINICALC = { ops: CALC_OPS, check: calcCheck, sim: calcSim, call: calcCall };
 })();
