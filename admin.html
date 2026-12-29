@@ -381,7 +381,7 @@
       <div id="aiRuns" class="scroll"></div>
     </details>
     <details class="addbox" id="subBox" style="margin-top:14px" open><summary id="subSum">Mini Apps – zgłoszenia twórców</summary>
-      <p class="small">Twórcy wysyłają paczki z Panelu → Moje Mini Apps (kwarantanna na serwerze pobierania, nic nie jest publiczne przed zatwierdzeniem). Sprawdź: <b>Pliki i różnice</b> (co doszło/zmieniło się względem aktywnej wersji, uwagi automatycznej kontroli), <b>Podgląd</b> (aplikacja na danych testowych) i <span style="color:#ff4b57">nowe uprawnienia / pola pojazdu</span>. <b>Zatwierdź</b> robi wszystko naraz: pliki na apps.ecu-perfect.pl (z kontrolą sumy paczki), organizacja wydawcy, aplikacja, możliwości z manifestu (nigdy session.handoff), folder Aplikacje społeczności → wydawca, kafelek, aktywne wydanie, zamknięte zgłoszenie. Poprzednia wersja działa do chwili udanej publikacji.</p>
+      <p class="small">Twórcy wysyłają paczki z Panelu → Moje Mini Apps (kwarantanna na serwerze pobierania, nic nie jest publiczne przed zatwierdzeniem). Sprawdź: <b>Pliki i różnice</b> (co doszło/zmieniło się względem aktywnej wersji, uwagi automatycznej kontroli), <b>Podgląd</b> (aplikacja na danych testowych) i <span style="color:#ff4b57">nowe uprawnienia / pola pojazdu / sygnały auta</span>. <b>Zatwierdź</b> robi wszystko naraz: pliki na apps.ecu-perfect.pl (z kontrolą sumy paczki), organizacja wydawcy, aplikacja, możliwości z manifestu (nigdy session.handoff), folder Aplikacje społeczności → wydawca, kafelek, aktywne wydanie, zamknięte zgłoszenie. Poprzednia wersja działa do chwili udanej publikacji.</p>
       <div class="filters"><select id="subStatus"><option value="pending">czekające</option><option value="all">wszystkie</option></select>
         <button type="button" class="sm ghost" id="subReload">Odśwież</button><button type="button" class="sm ghost" id="subOpen"></button><span id="subMsg" class="small"></span></div>
       <div id="subList"></div>
@@ -1738,6 +1738,12 @@
       p.appendChild(document.createTextNode('Uprawnienia: '));
       (man.permissions || []).forEach(function (x) { var sp = document.createElement('span'); sp.textContent = x + ' '; if (oldP.indexOf(x) < 0) sp.style.color = '#ff4b57'; p.appendChild(sp); });
       if (man.vehicle && man.vehicle.fields) { p.appendChild(document.createTextNode(' · pola pojazdu: ')); man.vehicle.fields.forEach(function (x) { var sp = document.createElement('span'); sp.textContent = x + ' '; if (oldF.indexOf(x) < 0) sp.style.color = '#ff4b57'; p.appendChild(sp); }); }
+      // car data (vehicle_live / logs_read): every signal that is new against the active version in red
+      [['vehicle_live', 'dane auta na żywo'], ['logs_read', 'odczyt logów']].forEach(function (k) {
+        var sg = (man[k[0]] || {}).signals; if (!sg) return; var old = (oldMan[k[0]] || {}).signals || [];
+        p.appendChild(document.createTextNode(' · ' + k[1] + (k[0] === 'vehicle_live' ? ' (max ' + Math.min(20, man.vehicle_live.max_hz || 10) + ' Hz)' : '') + ': '));
+        sg.forEach(function (x) { var sp = document.createElement('span'); sp.textContent = x + ' '; if (old.indexOf(x) < 0) sp.style.color = '#ff4b57'; p.appendChild(sp); });
+      });
       p.appendChild(document.createTextNode(' · paczka ' + Math.round((s.size || 0) / 1024) + ' KB' + (cur.version ? ' · aktywna wersja: ' + cur.version : '')));
       c.appendChild(p);
     }
