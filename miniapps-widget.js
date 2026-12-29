@@ -15,7 +15,18 @@
   function inp(max, ph) { var i = el('input'); i.type = 'text'; i.maxLength = max; if (ph) i.placeholder = ph; i.style.cssText = 'width:100%;padding:9px 11px;border-radius:8px;border:1px solid var(--line);background:#0f0f16;color:var(--txt);font:inherit'; return i; }
   function area(max) { var t = el('textarea'); t.maxLength = max; t.rows = 3; t.style.cssText = 'width:100%;padding:9px 11px;border-radius:8px;border:1px solid var(--line);background:#0f0f16;color:var(--txt);font:inherit'; return t; }
   function fmtDate(x) { try { return new Date(x).toLocaleString(); } catch (e) { return ''; } }
-  function errMsg(e) { var m = String((e && e.message) || e || ''); var i = m.indexOf(':'); return /^[A-Z_]{3,40}:/.test(m) ? m.slice(i + 1).trim() : m; }
+  // server errors: "CODE: text" -> text; a raw check-constraint error (should not happen any more) -> a readable sentence
+  var CHECKS = { publisher_profiles_website_check: ['Strona www musi zaczynać się od https:// (np. https://mojastrona.pl), bez spacji.', 'The website must start with https:// (e.g. https://mysite.com), no spaces.'],
+                 publisher_profiles_contact_check: ['Kontakt: e-mail albo telefon, 5–120 znaków.', 'Contact: e-mail or phone, 5–120 characters.'],
+                 publisher_profiles_name_check: ['Nazwa wydawcy: 2–60 znaków.', 'Publisher name: 2–60 characters.'],
+                 publisher_profiles_description_check: ['Opis: najwyżej 500 znaków.', 'Description: up to 500 characters.'] };
+  function errMsg(e) {
+    var m = String((e && e.message) || e || ''), i = m.indexOf(':');
+    var c = /violates check constraint "([a-z0-9_]+)"/.exec(m);
+    if (c) { var en = false; try { en = (localStorage.getItem('ecup_lang') || document.documentElement.lang) === 'en'; } catch (x) { }
+             return CHECKS[c[1]] ? CHECKS[c[1]][en ? 1 : 0] : (en ? 'Invalid field value (' + c[1] + ').' : 'Niepoprawna wartość pola (' + c[1] + ').'); }
+    return /^[A-Z_]{3,40}:/.test(m) ? m.slice(i + 1).trim() : m;
+  }
   function fileB64(blob) {
     return new Promise(function (res, rej) { var r = new FileReader(); r.onload = function () { res(String(r.result).split(',')[1] || ''); }; r.onerror = rej; r.readAsDataURL(blob); });
   }
@@ -117,6 +128,7 @@
       c.appendChild(el('h2', '', tr('Profil wydawcy', 'Publisher profile')));
       if (p && !edit) {
         c.appendChild(el('div', '', p.name + (p.name_pending ? ' ' + tr('(nazwa czeka na zatwierdzenie – na kafelkach widać: ', '(name waiting for approval – tiles show: ') + (p.approved_name || '–') + ')' : '')));
+        if (p.change_pending) c.appendChild(el('div', 'notice', tr('Zmiana nazwy/opisu czeka na zatwierdzenie administratora – do tego czasu folder i aplikacje pokazują zatwierdzoną nazwę „', 'The name/description change is waiting for the administrator\'s approval – until then the folder and applications show the approved name "') + (p.approved_name || '–') + tr('”.', '".')));
         c.appendChild(el('div', 'small', tr('Kontakt: ', 'Contact: ') + p.contact + (p.website ? ' · ' + p.website : '')));
         if (p.description) c.appendChild(el('div', 'small', p.description));
         c.appendChild(btn(tr('Zmień profil', 'Edit profile'), 'ghost sm', function () { c.remove(); renderProfileForm(); }));
@@ -135,10 +147,14 @@
       var contact = field(c, tr('Kontakt dla użytkowników: e-mail albo telefon *', 'Contact for users: e-mail or phone *'), inp(120)); contact.value = p.contact || '';
       var www = field(c, tr('Strona www (opcjonalnie)', 'Website (optional)'), inp(200, 'https://')); www.value = p.website || '';
       var desc = field(c, tr('Opis (opcjonalnie, do 500 znaków)', 'Description (optional, up to 500 characters)'), area(500)); desc.value = p.description || '';
-      if (state.profile) c.appendChild(el('div', 'small', tr('Zmiana nazwy wymaga zatwierdzenia administratora (razem z najbliższym zgłoszeniem) – do tego czasu kafelki pokazują nazwę zatwierdzoną.',
-        'A name change needs the administrator\'s approval (with your next submission) – until then tiles show the approved name.')));
+      if (state.profile) c.appendChild(el('div', 'small', p.org_id ? tr('Nazwa i opis są widoczne publicznie – ich zmianę zatwierdza administrator (do tego czasu widać zatwierdzone). Kontakt i www zapisują się od razu.',
+        'The name and description are public – the administrator approves a change (until then the approved ones are shown). Contact and website are saved at once.')
+        : tr('Nazwę zatwierdza administrator razem z pierwszą aplikacją.', 'The administrator approves the name with your first application.')));
       var m = el('div', 'msg'), row = el('div', 'row');
       var save = btn(tr('Zapisz profil', 'Save profile'), '', async function () {
+        var w = www.value.trim();   // website check before sending (the server checks the same)
+        if (w && !/^https?:\/\//i.test(w) && /^[^ \/]+@[^ \/]+\.[^ \/]+$/.test(w)) { msg(m, tr('Strona www: to wygląda na adres e-mail – wpisz go w polu Kontakt, a stronę www zostaw pustą.', 'Website: this looks like an e-mail address – put it in the Contact field and leave the website empty.'), 'err'); return; }
+        if (w && /\s/.test(w)) { msg(m, tr('Strona www nie może zawierać spacji (np. https://mojastrona.pl).', 'The website must not contain spaces (e.g. https://mysite.com).'), 'err'); return; }
         save.disabled = true;
         var r = await sb.rpc('publisher_profile_save', { p: { name: name.value, contact: contact.value, website: www.value, description: desc.value } });
         save.disabled = false;

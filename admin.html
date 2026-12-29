@@ -386,6 +386,11 @@
         <button type="button" class="sm ghost" id="subReload">Odśwież</button><button type="button" class="sm ghost" id="subOpen"></button><span id="subMsg" class="small"></span></div>
       <div id="subList"></div>
     </details>
+    <details class="addbox" id="pchBox" style="margin-top:14px" open><summary id="pchSum">Mini Apps – zmiany profilu wydawcy</summary>
+      <p class="small">Nazwa i opis wydawcy są widoczne publicznie (folder w Aplikacjach społeczności, pasek aplikacji), więc ich zmiana u wydawcy z zatwierdzoną aplikacją czeka tu na decyzję (do tego czasu widać starą nazwę). <b>Zatwierdź</b> = nowa nazwa i opis na folderze i w organizacji wydawcy (ta sama funkcja co przy zatwierdzeniu zgłoszenia). <b>Odrzuć</b> = profil wraca do zatwierdzonej nazwy i opisu, wydawca dostaje wiadomość z powodem. Kontakt i www zapisują się od razu.</p>
+      <div class="filters"><button type="button" class="sm ghost" id="pchReload">Odśwież</button><span id="pchMsg" class="small"></span></div>
+      <div id="pchList"></div>
+    </details>
     <details class="addbox" id="miniBox" style="margin-top:14px"><summary>Mini Apps – ręczna publikacja (zaawansowane)</summary>
       <p class="small">Pliki wydania publikuje <code>deploy.bat miniapp &lt;folder&gt;</code> (sprawdzenie paczki, nigdy nie nadpisuje wersji). Tu rejestrujesz wydanie (manifest pobierany z apps.ecu-perfect.pl), aktywujesz je albo cofasz do poprzedniego. Aplikacja musi być w rejestrze (zwykle pod inną organizacją niż pl.ecuperfect), mieć kafelek i możliwości <b>miniapp.documents</b> / <b>miniapp.vehicle</b>, jeśli manifest o nie prosi.</p>
       <h4 style="margin:10px 0 4px">Nowa Mini App</h4>
@@ -1588,7 +1593,7 @@
   }
   async function loadAppsReg() {
     var r = await loadRegApps(), el = $('apList'); el.innerHTML = '';
-    loadOrgs(); loadPubs(); loadRoles(); loadSubs(); loadMiniList(); loadAiRuns();
+    loadOrgs(); loadPubs(); loadRoles(); loadPubChanges().then(loadSubs); loadMiniList(); loadAiRuns();
     if (r.error) { el.textContent = 'Błąd: ' + r.error.message + ' (czy migracja 20261226000200 jest wgrana?)'; return; }
     var t = document.createElement('table'); t.style.width = '100%';
     var h = t.insertRow(); ['Kolejność', 'Id', 'Nazwa kwalifikowana', 'Tytuł', 'Status', 'Widoczność', ''].forEach(function (x) { var c = document.createElement('th'); c.textContent = x; h.appendChild(c); });
@@ -1732,6 +1737,7 @@
     var c = div(null, 'border:1px solid var(--line);border-radius:8px;padding:10px;margin:8px 0');
     var pub = s.publisher || {}, cur = s.current || {}, man = s.manifest || {}, oldMan = cur.manifest || {};
     c.appendChild(div(s.app + ' ' + (s.kind === 'tile' ? '(zmiana kafelka)' : s.version) + (s.app_exists ? '' : ' – NOWA aplikacja') + ' · ' + s.status + ' · ' + new Date(s.created_at).toLocaleString('pl-PL'), 'font-weight:700'));
+    if (s.status === 'pending' && pchEmails[s.email]) c.appendChild(div('Uwaga: zatwierdzenie tego zgłoszenia zatwierdza też czekającą zmianę profilu wydawcy (sekcja „zmiany profilu wydawcy”).', 'font-size:.85rem;color:#f0b429'));
     c.appendChild(div('Wydawca: ' + (pub.name || '?') + (pub.approved_name !== pub.name ? ' (nazwa do zatwierdzenia' + (pub.approved_name ? ', było: ' + pub.approved_name : '') + ')' : '') + ' · kontakt: ' + (pub.contact || '') + (pub.website ? ' · ' + pub.website : '') + ' · konto: ' + s.email, 'font-size:.85rem'));
     if (s.kind === 'release') {
       var oldP = oldMan.permissions || [], oldF = (oldMan.vehicle && oldMan.vehicle.fields) || [], p = div(null, 'font-size:.85rem');
@@ -1791,6 +1797,38 @@
     return c;
   }
   $('subReload').onclick = loadSubs; $('subStatus').onchange = loadSubs;
+  // ---- Mini Apps: publisher name/description changes waiting for approval
+  var pchEmails = {};
+  async function loadPubChanges() {
+    var r = await sb.rpc('admin_miniapp_publisher_changes'), el = $('pchList'); el.innerHTML = ''; pchEmails = {};
+    if (r.error) { el.textContent = 'Błąd: ' + r.error.message + ' (czy migracja 20261229000200 jest wgrana?)'; return; }
+    $('pchSum').textContent = 'Mini Apps – zmiany profilu wydawcy' + (r.data.length ? ' (' + r.data.length + ' czeka)' : '');
+    if (!r.data.length) { el.textContent = 'Brak zmian do zatwierdzenia.'; return; }
+    r.data.forEach(function (p) {
+      pchEmails[p.email] = true;
+      var c = div(null, 'border:1px solid var(--line);border-radius:8px;padding:10px;margin:8px 0'), m = div(null, 'font-size:.85rem;margin-top:4px');
+      c.appendChild(div((p.approved_name || '–') + '  →  ' + p.name + (p.name === p.approved_name ? ' (nazwa bez zmian)' : ''), 'font-weight:700'));
+      if (p.description !== p.approved_description) {
+        c.appendChild(div('Opis było: ' + (p.approved_description || '–'), 'font-size:.85rem;color:var(--muted)'));
+        c.appendChild(div('Opis jest: ' + (p.description || '–'), 'font-size:.85rem'));
+      } else c.appendChild(div('Opis bez zmian: ' + (p.description || '–'), 'font-size:.85rem;color:var(--muted)'));
+      c.appendChild(div('Kontakt: ' + (p.contact || '') + (p.website ? ' · www: ' + p.website : '') + ' · konto: ' + p.email + ' · organizacja: ' + p.org_id
+        + ' · aplikacje: ' + ((p.apps || []).join(', ') || '–') + ' · zmiana: ' + new Date(p.changed_at).toLocaleString('pl-PL'), 'font-size:.85rem'));
+      var row = div(null, 'display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px');
+      row.appendChild(btn('Zatwierdź', '', async function () {
+        if (!confirm('Zatwierdzić nazwę „' + p.name + '” i opis wydawcy? Zmieni się folder w Aplikacjach społeczności i pasek jego aplikacji.')) return;
+        var x = await sb.rpc('admin_miniapp_publisher_approve', { p_user: p.user_id });
+        if (x.error) { m.textContent = admErr(x.error.message); m.style.color = '#ff4b57'; return; } say('pchMsg', 'Zatwierdzono: ' + p.name); loadPubChanges().then(loadSubs); loadMiniList();
+      }));
+      row.appendChild(btn('Odrzuć', 'ghost', async function () {
+        var why = prompt('Powód odrzucenia (zobaczy go wydawca w Wiadomościach):'); if (!why || !why.trim()) return;
+        var x = await sb.rpc('admin_miniapp_publisher_reject', { p_user: p.user_id, p_comment: why.trim() });
+        if (x.error) { m.textContent = admErr(x.error.message); m.style.color = '#ff4b57'; return; } say('pchMsg', 'Odrzucono – profil wrócił do „' + p.approved_name + '”, wydawca dostał wiadomość.'); loadPubChanges().then(loadSubs);
+      }));
+      c.appendChild(row); c.appendChild(m); el.appendChild(c);
+    });
+  }
+  $('pchReload').onclick = function () { loadPubChanges().then(loadSubs); };
   // ---- Mini Apps: list grouped by publisher (master) → details, releases, open, delete (detail)
   var maSel = null;
   async function loadMiniList() {
