@@ -402,7 +402,7 @@
         <select id="mnAccess"><option value="login">kafelek z logowaniem</option><option value="public">kafelek publiczny 🌐</option></select><select id="mnVis"><option value="all" selected>widoczna dla wszystkich</option><option value="admin">tylko admin</option></select>
         <button type="button" class="sm" id="mnSave">Utwórz Mini App</button><span id="mnMsg" class="small"></span></div>
       <h4 style="margin:14px 0 4px">Wydania</h4>
-      <div class="filters"><input id="miniApp" placeholder="id aplikacji, np. powercalc" style="min-width:180px"><input id="miniVer" placeholder="wersja, np. 1.0.0" style="width:120px">
+      <div class="filters"><input id="miniApp" placeholder="id aplikacji (puste + Pokaż wydania = wszystkie)" style="min-width:280px"><input id="miniVer" placeholder="wersja, np. 1.0.0" style="width:120px">
         <button type="button" class="sm" id="miniAdd">Zarejestruj wydanie</button><button type="button" class="sm ghost" id="miniShow">Pokaż wydania</button><span id="miniMsg" class="small"></span></div>
       <div id="miniList"></div>
     </details>
@@ -1643,7 +1643,8 @@
     say('orgMsg', 'Zapisano.'); loadOrgs();
   };
   // publications (application in a portal) and capabilities (manifest)
-  var CAPS = ['session.handoff', 'doc.links', 'miniapp.documents', 'miniapp.vehicle'];
+  var CAPS = ['session.handoff', 'doc.links', 'miniapp.documents', 'miniapp.vehicle', 'miniapp.vehicle_live', 'miniapp.logs_read', 'miniapp.gps', 'miniapp.runs', 'miniapp.calc'];
+  var PERM_CAP = { documents: 'miniapp.documents', vehicle: 'miniapp.vehicle', vehicle_live: 'miniapp.vehicle_live', logs_read: 'miniapp.logs_read', gps: 'miniapp.gps', runs: 'miniapp.runs', calc: 'miniapp.calc' };
   async function loadPubs() {
     var r = await sb.rpc('admin_publications'), el = $('pubList'); el.innerHTML = '';
     if (r.error) { el.textContent = 'Błąd: ' + r.error.message + ' (czy migracja 20261227000600 jest wgrana?)'; return; }
@@ -1695,7 +1696,7 @@
   }
   // Mini App releases: register (manifest from the published files), activate / roll back
   async function miniList() {
-    var app = $('miniApp').value.trim(), el = $('miniList'); el.innerHTML = ''; if (!app) return;
+    var app = $('miniApp').value.trim(), el = $('miniList'); el.innerHTML = ''; if (!app) return miniListAll(el);
     var r = await sb.rpc('admin_miniapp_releases', { p_app: app });
     if (r.error) { say('miniMsg', r.error.message, true); return; }
     if (!r.data.length) { el.textContent = 'Brak wydań.'; return; }
@@ -1709,6 +1710,25 @@
         var x = await sb.rpc('admin_miniapp_release_activate', { p_app: app, p_version: v.version }); say('miniMsg', x.error ? x.error.message : 'Aktywna: ' + v.version, !!x.error); miniList(); }));
       var a = document.createElement('a'); a.href = 'https://apps.ecu-perfect.pl/' + app + '/' + v.version + '/manifest.json'; a.target = '_blank'; a.rel = 'noopener'; a.textContent = ' manifest'; c.appendChild(a);
     });
+    el.appendChild(t);
+  }
+  // empty id + "Pokaż wydania" = releases of ALL Mini Apps in one table (newest first)
+  async function miniListAll(el) {
+    var l = await sb.rpc('admin_miniapp_list'); if (l.error) { say('miniMsg', l.error.message, true); return; }
+    var rows = [];
+    for (var i = 0; i < l.data.apps.length; i++) {
+      var a = l.data.apps[i], r = await sb.rpc('admin_miniapp_releases', { p_app: a.app });
+      if (!r.error) r.data.forEach(function (v) { rows.push({ app: a.app, title: a.title_pl, v: v }); });
+    }
+    if (!rows.length) { el.textContent = 'Brak wydań.'; return; }
+    rows.sort(function (x, y) { return x.v.created_at < y.v.created_at ? 1 : -1; });
+    var t = document.createElement('table'); t.style.width = '100%';
+    var h = t.insertRow(); ['Aplikacja', 'Wersja', 'Status', 'Uprawnienia', 'Zarejestrowano', ''].forEach(function (x) { var c = document.createElement('th'); c.textContent = x; h.appendChild(c); });
+    rows.forEach(function (x) {
+      var row = t.insertRow(); [x.app + ' – ' + x.title, x.v.version, x.v.status === 'active' ? 'AKTYWNE' : 'nieaktywne', (x.v.manifest.permissions || []).join(', '), new Date(x.v.created_at).toLocaleString('pl-PL')].forEach(function (y) { row.insertCell().textContent = y; });
+      row.insertCell().appendChild(btn('Szczegóły', 'ghost', function () { $('miniApp').value = x.app; miniList(); }));
+    });
+    el.appendChild(div('Wszystkie wydania wszystkich Mini Apps (' + rows.length + '). „Szczegóły” = wydania jednej aplikacji z „Aktywuj”.', 'font-size:.85rem;margin:6px 0'));
     el.appendChild(t);
   }
   $('miniShow').onclick = miniList;
@@ -1984,7 +2004,16 @@
     try { var res = await fetch('https://apps.ecu-perfect.pl/' + app + '/' + ver + '/manifest.json', { cache: 'no-store' }); if (!res.ok) throw new Error('HTTP ' + res.status); m = await res.json(); }
     catch (e) { say('miniMsg', 'Nie udało się pobrać manifest.json (' + e.message + ') – czy wydanie opublikowano przez deploy.bat miniapp?', true); return; }
     var x = await sb.rpc('admin_miniapp_release_add', { p_app: app, p_manifest: m });
-    say('miniMsg', x.error ? x.error.message : 'Zarejestrowano ' + app + ' ' + ver + ' (nieaktywne – kliknij Aktywuj).', !!x.error); miniList();
+    if (x.error) { say('miniMsg', x.error.message, true); miniList(); return; }
+    // own (manual) release: the capabilities follow the manifest permissions, as at the approval of a creator's submission
+    var added = [];
+    for (var i = 0; i < (m.permissions || []).length; i++) {
+      var cap = PERM_CAP[m.permissions[i]]; if (!cap) continue;
+      var y = await sb.rpc('admin_capability_set', { p_app: app, p_capability: cap, p_on: true });
+      if (y.error) { say('miniMsg', 'Zarejestrowano, ale nie dodano możliwości ' + cap + ': ' + y.error.message, true); miniList(); return; }
+      added.push(cap);
+    }
+    say('miniMsg', 'Zarejestrowano ' + app + ' ' + ver + ' (nieaktywne – kliknij Aktywuj)' + (added.length ? '; możliwości z manifestu: ' + added.join(', ') : '') + '.'); miniList(); loadPubs();
   };
   $('roleAdd').onclick = async function () {
     var x = await sb.rpc('admin_role_grant', { p_email: $('roleEmail').value, p_role: $('roleRole').value, p_scope: $('roleScope').value });

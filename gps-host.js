@@ -388,7 +388,8 @@
     var L = a.vehicle.loss, lossF = function (x) { return L ? L.A + L.B * x * x : 0.012 * m * 9.81 + 0.5 * rho * 0.65 * x * x; };
     var bins = {}, ratio = [];
     for (i = 1; i < n - 1; i++) {
-      var ac = (v[i + 1] - v[i - 1]) / (a.t[i + 1] - a.t[i - 1]), pw = m * 1.04 * ac * v[i], kmh = Math.round(a.speed[i]), b = bins[kmh] || (bins[kmh] = { w: 0, e: 0, r: 0, rn: 0, c: 0 });
+      var w = Math.max(1, Math.round(hz / 2)), lo = Math.max(0, i - w), hi = Math.min(n - 1, i + w);   // ±0.5 s window (smoother, like a real dyno)
+      var ac = (v[hi] - v[lo]) / (a.t[hi] - a.t[lo]), pw = m * 1.04 * ac * v[i], kmh = Math.round(a.speed[i]), b = bins[kmh] || (bins[kmh] = { w: 0, e: 0, r: 0, rn: 0, c: 0 });
       b.w += pw; b.e += pw + lossF(v[i]) * v[i]; b.c++;
       if (a.rpm && a.rpm[i] != null) { b.r += a.rpm[i]; b.rn++; if (a.speed[i] > 10) ratio.push(a.rpm[i] / a.speed[i]); }
     }
