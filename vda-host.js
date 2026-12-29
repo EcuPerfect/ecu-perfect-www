@@ -133,9 +133,9 @@
     function deliver(id) {
       var s = subs[id]; if (!s || !conn) return;
       if (conn.state === 'connecting' || (player && player.paused && s.sent)) return;
-      var v = {}, q = {}, t = 0; s.names.forEach(function (n) { var x = value(n, s.hz); v[n] = x.v; q[n] = x.q; if (last[n]) t = Math.max(t, last[n].t); });
-      s.sent = true;
-      push({ ecup: 1, ev: 'live', sub: id, t: t, source: conn.source === 'car' ? 'live' : conn.source, v: v, q: s.quality ? q : undefined });
+      var v = {}, q = {}, t = 0, at = 0; s.names.forEach(function (n) { var x = value(n, s.hz); v[n] = x.v; q[n] = x.q; if (last[n]) { t = Math.max(t, last[n].t); at = Math.max(at, last[n].at); } });
+      s.sent = true;   // at = when the platform received the newest value (ms UTC): the common time axis with GPS samples
+      push({ ecup: 1, ev: 'live', sub: id, t: t, at: at || Date.now(), source: conn.source === 'car' ? 'live' : conn.source, v: v, q: s.quality ? q : undefined });
     }
     function lost(on, reason, code) {
       if (!conn) return;

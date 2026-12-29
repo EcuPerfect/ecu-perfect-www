@@ -336,8 +336,8 @@
     var i = await sb.rpc('miniapp_delete_info', { p_app: app });
     if (i.error) { alert(errMsg(i.error)); return; }
     var d = i.data, name = tr(d.title_pl, d.title_en || d.title_pl) || app;
-    if (!confirm(tr('Usunąć aplikację „' + name + '” (' + app + ')?\n\nZnikną: kafelek, wszystkie wersje i dane zapisane przez użytkowników (' + d.users + ' użytkowników, ' + d.documents + ' dokumentów).\nTego nie da się cofnąć. Id „' + app + '” będzie wolne dla każdego.',
-                    'Delete the application "' + name + '" (' + app + ')?\n\nGone: the tile, all versions and data saved by users (' + d.users + ' users, ' + d.documents + ' documents).\nThis cannot be undone. The id "' + app + '" becomes free for anyone.'))) return;
+    if (!confirm(tr('Usunąć aplikację „' + name + '” (' + app + ')?\n\nZnikną: kafelek, wszystkie wersje i dane zapisane przez użytkowników (' + d.users + ' użytkowników, ' + d.documents + ' dokumentów, ' + (d.runs || 0) + ' przebiegów).\nTego nie da się cofnąć. Id „' + app + '” będzie wolne dla każdego.',
+                    'Delete the application "' + name + '" (' + app + ')?\n\nGone: the tile, all versions and data saved by users (' + d.users + ' users, ' + d.documents + ' documents, ' + (d.runs || 0) + ' runs).\nThis cannot be undone. The id "' + app + '" becomes free for anyone.'))) return;
     var s = (await sb.auth.getSession()).data.session; if (!s) { alert(tr('Zaloguj się ponownie.', 'Log in again.')); return; }
     try {
       var res = await fetch((dl || 'https://downloads.ecu-perfect.pl').replace(/\/$/, '') + '/api/v1/miniapp/delete', { method: 'POST', headers: { 'Authorization': 'Bearer ' + s.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify({ app: app }) });
@@ -362,16 +362,16 @@
       if (!r.data.length) { c.appendChild(el('div', 'small', tr('Brak danych.', 'No data.'))); return; }
       r.data.forEach(function (a) {
         var row = el('div', 'row'); row.style.cssText = 'justify-content:space-between;border-top:1px solid var(--line);padding:8px 0';
-        row.appendChild(el('div', '', tr(a.title_pl, a.title_en || a.title_pl) + ' – ' + tr('dokumentów: ', 'documents: ') + a.documents + (a.consent ? '' : ' · ' + tr('bez zgody', 'no consent')) + (a.active ? '' : ' · ' + tr('aplikacja wyłączona', 'application switched off'))));
+        row.appendChild(el('div', '', tr(a.title_pl, a.title_en || a.title_pl) + ' – ' + tr('dokumentów: ', 'documents: ') + a.documents + (a.runs ? ' · ' + tr('przebiegów: ', 'runs: ') + a.runs + ' (' + a.runs_kb + ' KB)' : '') + (a.consent ? '' : ' · ' + tr('bez zgody', 'no consent')) + (a.active ? '' : ' · ' + tr('aplikacja wyłączona', 'application switched off'))));
         var bx = el('div', 'row');
         var ex = btn(tr('Pobierz JSON', 'Download JSON'), 'ghost sm', async function () {
           var x = await sb.rpc('miniapp_my_export', { p_app: a.app }); if (x.error) { alert(errMsg(x.error)); return; }
           var blob = new Blob([JSON.stringify(x.data, null, 2)], { type: 'application/json' }), u = URL.createObjectURL(blob), link = el('a');
           link.href = u; link.download = a.app + '-' + new Date().toISOString().slice(0, 10) + '.json'; document.body.appendChild(link); link.click(); link.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 2000);
         });
-        ex.disabled = !a.documents;
+        ex.disabled = !a.documents && !a.runs;
         var del = btn(tr('Usuń dane', 'Delete data'), 'ghost sm', async function () {
-          if (!confirm(tr('Usunąć wszystkie Twoje dokumenty aplikacji „', 'Delete all your documents of the application "') + tr(a.title_pl, a.title_en || a.title_pl) + tr('” (' + a.documents + ') i cofnąć zgodę? Tego nie da się cofnąć.', '" (' + a.documents + ') and withdraw consent? This cannot be undone.'))) return;
+          if (!confirm(tr('Usunąć wszystkie Twoje dane aplikacji „', 'Delete all your data of the application "') + tr(a.title_pl, a.title_en || a.title_pl) + tr('” (dokumentów: ' + a.documents + ', przebiegów: ' + (a.runs || 0) + ') i cofnąć zgodę? Tego nie da się cofnąć.', '" (documents: ' + a.documents + ', runs: ' + (a.runs || 0) + ') and withdraw consent? This cannot be undone.'))) return;
           var x = await sb.rpc('miniapp_my_delete', { p_app: a.app }); if (x.error) alert(errMsg(x.error)); load();
         });
         bx.appendChild(ex); bx.appendChild(del); row.appendChild(bx); c.appendChild(row);

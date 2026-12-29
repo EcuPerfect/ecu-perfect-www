@@ -398,7 +398,7 @@
       <div class="filters"><input id="mnId" placeholder="id z manifest.json, np. tripcost" style="min-width:200px"><select id="mnOrg" title="Organizacja wydawcy"></select>
         <input id="mnOrgNew" placeholder="albo nowa organizacja: id, np. pl.zenek" style="min-width:220px"><input id="mnOrgName" placeholder="nazwa wydawcy (widoczna)" style="min-width:180px"><input id="mnOrgDom" placeholder="domena wydawcy" style="min-width:150px"></div>
       <div class="filters"><input id="mnTpl" placeholder="tytuł PL" style="min-width:220px"><input id="mnTen" placeholder="tytuł EN" style="min-width:220px"><input id="mnDpl" placeholder="opis PL (opcjonalnie)" style="min-width:260px"><input id="mnDen" placeholder="opis EN (opcjonalnie)" style="min-width:260px"></div>
-      <div class="filters"><label class="small"><input type="checkbox" id="mnDocs" checked> zapis dokumentów (miniapp.documents)</label><label class="small"><input type="checkbox" id="mnVeh"> pojazd (miniapp.vehicle)</label>
+      <div class="filters"><label class="small"><input type="checkbox" id="mnDocs" checked> zapis dokumentów (miniapp.documents)</label><label class="small"><input type="checkbox" id="mnVeh"> pojazd (miniapp.vehicle)</label><label class="small"><input type="checkbox" id="mnLive"> dane auta (miniapp.vehicle_live)</label><label class="small"><input type="checkbox" id="mnLogs"> logi (miniapp.logs_read)</label><label class="small"><input type="checkbox" id="mnGps"> GPS (miniapp.gps)</label><label class="small"><input type="checkbox" id="mnRuns"> przebiegi (miniapp.runs)</label>
         <select id="mnAccess"><option value="login">kafelek z logowaniem</option><option value="public">kafelek publiczny 🌐</option></select><select id="mnVis"><option value="admin">tylko admin</option><option value="all">widoczna dla wszystkich</option></select>
         <button type="button" class="sm" id="mnSave">Utwórz Mini App</button><span id="mnMsg" class="small"></span></div>
       <h4 style="margin:14px 0 4px">Wydania</h4>
@@ -1870,7 +1870,7 @@
      ['Organizacja', a.org_name + ' (' + a.org_id + ')'],
      ['Status', (a.active ? 'aktywna' : 'wyłączona') + ' · status ' + a.status + ' · widoczność ' + a.visibility],
      ['Kafelek', { public: 'publiczny 🌐 (także bez logowania, strona główna)', login: 'z logowaniem', none: 'brak kafelka w Pulpicie' }[a.tile]],
-     ['Dane użytkowników', a.users + ' użytkowników, ' + a.documents + ' dokumentów'],
+     ['Dane użytkowników', a.users + ' użytkowników, ' + a.documents + ' dokumentów, ' + (a.runs || 0) + ' przebiegów (' + (a.runs_mb || 0) + ' MB)'],
      ['Adres', 'https://ecu-perfect.pl/run.html#app=' + a.app]].forEach(function (x) { c.appendChild(div(x[0] + ': ' + x[1], 'font-size:.88rem;margin-top:4px')); });
     var row = div(null, 'display:flex;gap:8px;flex-wrap:wrap;margin-top:10px');
     var op = btn('Otwórz', '', function () { window.open('run.html#app=' + a.app, '_blank', 'noopener'); }); op.disabled = !a.active || !a.version; row.appendChild(op);
@@ -1880,6 +1880,18 @@
     }));
     row.appendChild(btn('Zamknij', 'ghost', function () { maSel = null; loadMiniList(); }));
     c.appendChild(row);
+    // runs limits of this application (parameters; empty = default from Parametry: miniapp.run_max_min / run_max_kb / run_quota_mb)
+    var lim = a.limits || {}, own = lim.own || {}, lr = div(null, 'display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px;font-size:.88rem');
+    lr.appendChild(div('Limity przebiegów (ECUP.runs):', 'font-weight:700'));
+    function limInp(key, label, ph) { var w = document.createElement('label'), i = document.createElement('input'); i.type = 'number'; i.style.width = '90px'; i.value = own[key] == null ? '' : own[key]; i.placeholder = ph; w.appendChild(document.createTextNode(label + ' ')); w.appendChild(i); lr.appendChild(w); return i; }
+    var lMin = limInp('max_min', 'przebieg maks. [min]', String(lim.max_min)), lKb = limInp('max_kb', 'rozmiar maks. [KB]', String(lim.max_kb)), lMb = limInp('quota_mb', 'na użytkownika [MB]', String(lim.quota_mb));
+    var lm = div(null, 'font-size:.85rem');
+    lr.appendChild(btn('Zapisz limity', 'ghost', async function () {
+      var x = await sb.rpc('admin_miniapp_limits_set', { p_app: a.app, p: { max_min: lMin.value, max_kb: lKb.value, quota_mb: lMb.value } });
+      if (x.error) { lm.textContent = admErr(x.error.message); lm.style.color = '#ff4b57'; return; }
+      lm.style.color = ''; lm.textContent = 'Zapisano: ' + x.data.max_min + ' min, ' + x.data.max_kb + ' KB, ' + x.data.quota_mb + ' MB (puste pole = wartość domyślna z Parametrów).';
+    }));
+    c.appendChild(lr); c.appendChild(lm);
     c.appendChild(div('Wydania', 'font-weight:700;margin-top:14px'));
     var rl = div(null, 'font-size:.88rem'); c.appendChild(rl); d.appendChild(c);
     var r = await sb.rpc('admin_miniapp_releases', { p_app: a.app });
@@ -1943,7 +1955,7 @@
   mnOrgs();
   $('mnSave').onclick = async function () {
     var p = { id: $('mnId').value.trim(), org_id: $('mnOrg').value, title_pl: $('mnTpl').value, title_en: $('mnTen').value, desc_pl: $('mnDpl').value, desc_en: $('mnDen').value,
-              documents: $('mnDocs').checked, vehicle: $('mnVeh').checked, access: $('mnAccess').value, visibility: $('mnVis').value };
+              documents: $('mnDocs').checked, vehicle: $('mnVeh').checked, vehicle_live: $('mnLive').checked, logs_read: $('mnLogs').checked, gps: $('mnGps').checked, runs: $('mnRuns').checked, access: $('mnAccess').value, visibility: $('mnVis').value };
     if ($('mnOrgNew').value.trim()) p.new_org = { id: $('mnOrgNew').value.trim(), name: $('mnOrgName').value.trim(), domain: $('mnOrgDom').value.trim() };
     var x = await sb.rpc('admin_miniapp_create', { p: p });
     if (x.error) { say('mnMsg', admErr(x.error.message), true); return; }
