@@ -366,7 +366,7 @@
   }
 
   // ---------------- help: how to make a Mini App with an AI (prompt to copy, AI without web access, ZIP, test, send) with screenshots
-  var PROMPT = {
+  var PROMPT_GAME = {
     pl: 'Cześć! Chcę zrobić prostą aplikację (Mini App) do portalu ECU-Perfect. Nie jestem programistą – prowadź mnie krok po kroku, prostym językiem.\n\n' +
       'Instrukcja, jak takie aplikacje się buduje, jest tutaj:\n' + INSTR_URL + '\nPrzeczytaj ją w całości, zanim zaczniesz. Jeśli nie możesz otworzyć tego adresu, napisz mi to od razu – wkleję treść.\n\n' +
       'MOJA APLIKACJA – gra w kółko i krzyżyk:\n- plansza 3x3, gra z komputerem (do wyboru: łatwy – losowe ruchy, trudny – nie da się wygrać) albo we dwie osoby na jednym ekranie,\n- wybór, kto zaczyna,\n- licznik wygranych / przegranych / remisów,\n' +
@@ -384,6 +384,22 @@
       'C) If you can do neither A nor B: give me the full content of both files (no shortcuts) and tell me how to save them in C:\\temp\\<application id>\\ with Notepad (UTF-8 encoding) and how to zip that folder.\nThe ZIP must contain the real SDK line from the instruction (not the mock).\n\n' +
       'AT THE END tell me briefly what next: how to test the ZIP on ' + TEST_URL + ', how to send it to the portal and what to do if the portal shows a package error (I will paste the message and you fix the files).'
   };
+  // second example: live data from the car (section 4a of the instruction) – the same prompt with another "MY APPLICATION" part
+  var APP_GAUGES = {
+    pl: 'MOJA APLIKACJA – zegary z auta (dane na żywo, tylko odczyt – punkt 4a instrukcji):\n- 3 duże zegary: obroty silnika, prędkość, temperatura spalin (EGT); przycisk „Połącz” (okno wyboru auta pokazuje platforma),\n' +
+      '- gdy EGT przekroczy 800 °C: cały ekran miga na czerwono (najwyżej 3 razy na sekundę) i jest napis ALARM z wartością,\n- obok EGT miejsce pomiaru w tym aucie (np. „przed turbiną”, „z modelu”),\n' +
+      '- brak sygnału w aucie i utrata połączenia pokazane wyraźnie („—”, „Brak połączenia”), ekran nie gaśnie, przycisk pełnego ekranu,\n- teksty po polsku i angielsku, duże cyfry czytelne w aucie, napis „Wskazania orientacyjne”.\n\n',
+    en: 'MY APPLICATION – car gauges (live data, read only – section 4a of the instruction):\n- 3 big gauges: engine speed, vehicle speed, exhaust gas temperature (EGT); a "Connect" button (the platform shows the car choice),\n' +
+      '- when EGT goes above 800 °C: the whole screen flashes red (at most 3 times a second) with the word ALARM and the value,\n- next to EGT the measuring point in this car (e.g. "before turbo", "from the model"),\n' +
+      '- a missing signal and a lost connection shown clearly ("—", "No connection"), the screen stays on, a full-screen button,\n- texts in Polish and English, big digits readable in the car, the line "Indicative readings".\n\n'
+  };
+  function swapApp(text, lg, kind) {
+    if (kind !== 'gauges') return text;
+    var a = text.indexOf(lg === 'en' ? 'MY APPLICATION' : 'MOJA APLIKACJA'), b = text.indexOf(lg === 'en' ? 'HOW TO GIVE IT TO ME' : 'JAK MI TO DAĆ');
+    return text.slice(0, a) + APP_GAUGES[lg] + text.slice(b);
+  }
+  var PROMPTS = { game: PROMPT_GAME, gauges: { pl: swapApp(PROMPT_GAME.pl, 'pl', 'gauges'), en: swapApp(PROMPT_GAME.en, 'en', 'gauges') } };
+  var PROMPT = PROMPT_GAME;   // the tic-tac-toe example stays the default
   function copyText(text) {
     if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
     return new Promise(function (res, rej) {
@@ -394,6 +410,7 @@
   function showHelp(opts) {
     var lg = (opts && opts.lang ? opts.lang() : 'pl') === 'en' ? 'en' : 'pl';
     function tr(pl, en) { return lg === 'en' ? en : pl; }
+    PROMPT = PROMPT_GAME;
     var img = (opts && opts.imgBase) || 'img/miniapps/';
     var ov = el('div'); ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:100;display:flex;align-items:flex-start;justify-content:center;padding:20px;overflow:auto';
     var box = el('div'); box.style.cssText = 'background:#15151d;color:#f2f2f6;border:1px solid #262633;border-radius:12px;padding:22px;max-width:860px;width:100%;line-height:1.55;font-size:.95rem';
@@ -411,7 +428,16 @@
       'Easiest: the "Make your own app/game" button (Panel → My Mini Apps or the test page) – you describe the app on our page, the AI writes it and the page tests it right away. The number of runs per day is limited. Below: the way with your own AI (ChatGPT, Claude, Gemini…).'));
     easy.style.cssText = 'margin:14px 0 0;padding:10px 12px;border-left:3px solid #ff4b57;background:#0f0f16;border-radius:8px';
     h3(tr('1. Skopiuj prompt i wklej go do czatu z AI', '1. Copy the prompt and paste it into an AI chat'));
-    p(tr('Przykład: gra w kółko i krzyżyk. Zmień tylko część „MOJA APLIKACJA” na opis swojej aplikacji. Instrukcja dla AI: ', 'Example: a tic-tac-toe game. Only change the "MY APPLICATION" part to describe your application. Instruction for the AI: ')).appendChild((function () { var a = el('a', '', INSTR_URL); a.href = INSTR_URL; a.target = '_blank'; a.rel = 'noopener'; a.style.color = '#ff4b57'; return a; })());
+    p(tr('Wybierz przykład i zmień tylko część „MOJA APLIKACJA” na opis swojej aplikacji. Instrukcja dla AI: ', 'Choose an example and only change the "MY APPLICATION" part to describe your application. Instruction for the AI: ')).appendChild((function () { var a = el('a', '', INSTR_URL); a.href = INSTR_URL; a.target = '_blank'; a.rel = 'noopener'; a.style.color = '#ff4b57'; return a; })());
+    var kindRow = el('div'); kindRow.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin:6px 0';
+    var kinds = [['game', tr('Gra: kółko i krzyżyk', 'Game: tic-tac-toe')], ['gauges', tr('Zegary z auta (dane na żywo)', 'Car gauges (live data)')]];
+    kinds.forEach(function (k) {
+      var b = btn(k[1], (k[0] === 'game' ? '' : 'ghost ') + 'sm', function () {
+        PROMPT = PROMPTS[k[0]]; pre.value = PROMPT[lg];
+        Array.prototype.forEach.call(kindRow.children, function (x) { x.className = (x === b ? '' : 'ghost ') + 'sm'; });
+      }); kindRow.appendChild(b);
+    });
+    box.appendChild(kindRow);
     var pre = el('textarea'); pre.readOnly = true; pre.value = PROMPT[lg]; pre.rows = 12; pre.style.cssText = 'width:100%;box-sizing:border-box;background:#0f0f16;color:#f2f2f6;border:1px solid #262633;border-radius:8px;padding:10px;font:inherit;font-size:.85rem';
     box.appendChild(pre);
     var r1 = el('div', 'row'); r1.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin-top:8px';
