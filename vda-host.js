@@ -14,6 +14,8 @@
       if (sig.name === 'engine.coolant_temp') return [-20, 130];
       if (sig.name === 'fuel.temp') return [-20, 100];
       if (sig.name === 'ambient.pressure') return [800, 1100];
+      if (/^exhaust\.temp/.test(sig.name)) return [0, 1100];
+      if (/^engine\.torque/.test(sig.name)) return [-50, 800];
       return UNIT_RANGE[sig.unit] || [0, 100];
     }
     function create(catalog) {
@@ -30,7 +32,10 @@
                  'ambient.pressure': 1013, 'engine.manifold_press': 350 + pedal * 19, 'engine.load_act': load, 'engine.load_set': load + 3,
                  'engine.maf': 15 + pedal * rpm / 900, 'engine.maf_set': 16 + pedal * rpm / 880, 'engine.lambda_act': pedal > 80 ? 0.86 : 1.0 + 0.02 * Math.sin(t / 300),
                  'engine.lambda_set': pedal > 80 ? 0.85 : 1.0, 'fuel.temp': 25 + 15 * warm, 'fuel.rail_press_set': 300 + pedal * 17,
-                 'fuel.injection_start': -4 - pedal / 10, 'engine.air_mass_set': 200 + pedal * 9, 'ignition.knock_retard': pull && pedal > 90 ? 1.5 : 0 };
+                 'fuel.injection_start': -4 - pedal / 10, 'engine.air_mass_set': 200 + pedal * 9, 'ignition.knock_retard': pull && pedal > 90 ? 1.5 : 0,
+                 'engine.boost_act': 1000 + pedal * 12, 'engine.boost_set': 1000 + pedal * 12.5, 'engine.torque': pedal * 3.8 - 10, 'engine.torque_req': pedal * 3.9 - 8,
+                 'engine.torque_inner': pedal * 4.1, 'exhaust.temp': 250 + pedal * 6.5 * (0.6 + 0.4 * warm), 'exhaust.temp_pre_turbo': 260 + pedal * 6.8 * (0.6 + 0.4 * warm),
+                 'exhaust.temp_post_turbo': 220 + pedal * 5.2, 'exhaust.temp_pre_cat': 240 + pedal * 6, 'exhaust.temp_pre_dpf': 230 + pedal * 5.6, 'exhaust.temp_post_cat': 200 + pedal * 5 };
       }
       function value(name, t, m) {
         if (dropped[name]) return null;
@@ -41,6 +46,7 @@
       }
       return {
         signal: function (n) { return byName[n] || null; },
+        info: function (names) { var o = {}; names.forEach(function (n) { if (byName[n] && !dropped[n]) o[n] = { origin: 'model', loc: 'simulator', unit: byName[n].unit }; }); return o; },
         range: function (n) { return range(byName[n] || { name: n }); },
         available: function (names) { return names.filter(function (n) { return byName[n] && !dropped[n]; }); },
         force: function (n, v) { if (v === undefined || v === null || v === '') delete forced[n]; else forced[n] = Number(v); },
@@ -71,6 +77,7 @@
             var t = a + (b - a) * k / (n - 1), m = model(t + (id === 'sim-log-2' ? 30000 : 0)); out.t.push(Math.round(t));
             names.forEach(function (x) { var i = x.indexOf('.'); out[x.slice(0, i)][x.slice(i + 1)].push(byName[x] ? value(x, t, m) : null); });
           }
+          out.meta = {}; names.forEach(function (x) { out.meta[x] = { available: !!byName[x] && !dropped[x], unit: byName[x] ? byName[x].unit : null, origin: 'model', loc: 'simulator' }; });
           return out;
         }
       };
@@ -147,7 +154,7 @@
         s.t.forEach(function (t, i) { var v = {}; names.forEach(function (n) { var k = n.indexOf('.'); v[n] = s[n.slice(0, k)][n.slice(k + 1)][i]; }); rows.push({ t: t, v: v }); });
         return rows; }
       var open = await o.op('vda_open', { source: 'log', log: log.id, signals: names });
-      conn.session = open.session; conn.available = open.available || [];
+      conn.session = open.session; conn.available = open.available || []; conn.info = open.info || {};
       var out = [], off = 0;
       for (var page = 0; page < 200; page++) {   // whole log into memory (a 30-min log at 10 Hz is ~18 000 samples)
         var r = await o.op('vda_replay', { session: open.session, offset: off, limit: 2000 }), samples = (r && r.samples) || [];
@@ -249,6 +256,10 @@
         });
       });
     }
+    function infoOf(names) {
+      var o = {}; (names || []).forEach(function (n) { var x = (conn && conn.info && conn.info[n]) || {}; o[n] = { origin: x.origin || null, loc: x.loc || null, unit: x.unit || null }; });
+      return o;
+    }
     async function listLogs(a) {
       if (o.mode === 'sim') { await simInit(); return sim.logs().map(function (l) { return Object.assign({ signals: sim.available(o.declared.logs || []) }, l); }); }
       var r = await o.op('vda_logs', { vehicle: a.vehicle || null, limit: Math.min(Math.max(parseInt(a.limit, 10) || 20, 1), 50), before: a.before || null });
@@ -263,16 +274,18 @@
         conn = { source: ch.source, log: ch.log || null, vehicle: ch.log ? ch.log.vehicle || null : (o.mode === 'sim' ? { id: 'sim-car', name: tr('Auto testowe', 'Test car') } : null),
                  state: 'connecting', allowed: c.signals, maxHz: c.max_hz || 10, logsAllowed: ch.source === 'log' ? (await guard('logs_read')).signals : [] };
         state('connecting');
-        if (ch.source === 'demo') { conn.available = sim.available(c.signals); await startDemo(c.signals); if (my === gen) state('demo'); }
+        if (ch.source === 'demo') { conn.available = sim.available(c.signals); conn.info = sim.info(conn.available); await startDemo(c.signals); if (my === gen) state('demo'); }
         else {
           var names = c.signals.filter(function (n) { return conn.logsAllowed.indexOf(n) >= 0 || o.mode === 'sim'; });
           var rows = await loadReplay(ch.log, names); if (my !== gen) return null;
-          if (o.mode === 'sim') conn.available = sim.available(names);
+          if (o.mode === 'sim') { conn.available = sim.available(names); conn.info = sim.info(conn.available); }
           play(rows); state('replay');
         }
-        return { source: conn.source, vehicle: conn.vehicle, log: conn.log ? { id: conn.log.id, name: conn.log.name, date: conn.log.date, duration_s: conn.log.duration_s } : null };
+        return { source: conn.source, vehicle: conn.vehicle, log: conn.log ? { id: conn.log.id, name: conn.log.name, date: conn.log.date, duration_s: conn.log.duration_s } : null,
+                 info: infoOf(conn.available) };
       },
-      'live.available': async function () { if (!conn) throw E('VDA_NOT_CONNECTED'); return (conn.available || []).slice(); },
+      // names, or with {details: true} {name: {origin: sensor|model, loc, unit}} (where and how the value is measured in this car)
+      'live.available': async function (a) { if (!conn) throw E('VDA_NOT_CONNECTED'); return a.details ? infoOf(conn.available) : (conn.available || []).slice(); },
       'live.subscribe': async function (a) {
         if (!conn) throw E('VDA_NOT_CONNECTED');
         var names = Array.isArray(a.signals) ? a.signals : []; if (!names.length) throw E('MINI_BAD_ARGS', 'signals');
