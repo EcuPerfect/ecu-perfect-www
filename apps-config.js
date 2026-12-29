@@ -91,3 +91,7 @@ window.ECUP_APPS = [
     adminOnly: true
   }
 ];
+
+// Car data for Mini Apps (Vehicle Data API of LogPerfect): live car, logs and log replay through the LogPerfect service (enabled 2026-12-29).
+// enabled:false = only Demo (simulator) in Mini Apps. Host: site/vda-host.js.
+window.ECUP_VDA = { enabled: true, api: 'https://logperfect.ecu-perfect.pl' };
