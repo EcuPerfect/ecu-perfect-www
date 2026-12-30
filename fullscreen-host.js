@@ -77,6 +77,8 @@
     }
     if (busy()) ask(); else leave();
   });
+  // Launcher: a home screen shortcut tapped while this Mini App is open -> back to the tile screen, which opens the chosen app
+  if (P.LauncherShortcuts) P.LauncherShortcuts.addListener('open', function () { if (busy()) ask(); else leave(); });
   // keep the screen on while the Mini App is open (Launcher setting, default yes)
   if (LAUNCHER) { var eff = {}; try { eff = JSON.parse(localStorage.getItem('launcher.effective') || '{}'); } catch (e) { }
     if (eff.keep_awake !== '0' && P.KeepAwake) P.KeepAwake.keepAwake().catch(function () { }); }
