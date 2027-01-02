@@ -1,1 +1,1 @@
-window.ECUP_PORTAL = { version: "2026.12.30-0108", built: "2026-12-30T00:08:25.333Z" };
+window.ECUP_PORTAL = { version: "2027.01.02-1500", built: "2027-01-02T14:00:32.068Z" };
